@@ -23,9 +23,22 @@ gw=$(ip route | awk '/^default/ {print $3; exit}')
 . "$(dirname "$0")/kid.env" 2>/dev/null
 # Some routers (the IoT Wi-Fi) ignore pings, so the network counts as up if any of these answer.
 if { [ -n "$gw" ] && ping -c1 -W3 "$gw" >/dev/null 2>&1; } ||
-   curl -s -o /dev/null -m5 "${KIDCLOCK_URL}/version.txt" ||
+   { [ "$KIDCLOCK_STANDALONE" != 1 ] && curl -s -o /dev/null -m5 "${KIDCLOCK_URL}/version.txt"; } ||
    ping -c1 -W3 1.1.1.1 >/dev/null 2>&1; then
   rm -f "$wcount"
+  exit 0
+fi
+# A standalone clock works offline, and may have no Wi-Fi yet or be running its setup hotspot:
+# never reboot it for the network, just nudge the Wi-Fi now and then.
+if [ "$KIDCLOCK_STANDALONE" = 1 ]; then
+  nmcli -t -f NAME con show --active | grep -qx KidClock-Setup && exit 0
+  nmcli -t -f NAME,TYPE con show | grep -q ':802-11-wireless$' || exit 0
+  w=$(( $(cat "$wcount" 2>/dev/null || echo 0) + 1 ))
+  echo "$w" > "$wcount"
+  if [ $(( w % 5 )) -eq 0 ]; then
+    logger -t kidclock-wifi "no network for $w minutes, restarting Wi-Fi"
+    nmcli radio wifi off; sleep 3; nmcli radio wifi on
+  fi
   exit 0
 fi
 w=$(( $(cat "$wcount" 2>/dev/null || echo 0) + 1 ))

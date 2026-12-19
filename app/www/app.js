@@ -337,6 +337,7 @@ function openSettings() {
   $("pinpad").hidden = true; $("settings").hidden = false; $("gu-msg").textContent = "";
   renderSettings();
   window.onSettingsOpen?.();
+  document.querySelector('[data-act="wifi"]').hidden = !cfg.standalone;  // only a standalone clock manages its own Wi-Fi
   const url = cfg.admin_url || `${location.origin}/admin`;  // on a Pi the page is local; the parent page is on the hub
   $("admin-url").textContent = url;
   if (window.QRCode && !$("qr").childElementCount) new QRCode($("qr"), { text: url, width: 104, height: 104 });
@@ -372,6 +373,7 @@ document.querySelectorAll("[data-act]").forEach((b) => b.addEventListener("click
   if (act === "notify") { await postJSON("/api/admin/test-notify", {}).catch(() => {}); say("Test notification sent ✓"); }
   if (act === "calibrate") startCalibration();
   if (act === "reload") location.reload();
+  if (act === "wifi") location.href = "/setup.html?wifi=1";
 }));
 
 /* ---------- touch calibration: tap 4 targets; every tap counts wherever it lands ---------- */

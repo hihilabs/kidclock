@@ -99,8 +99,36 @@ label.upload { display: inline-block; margin: 10px 10px 0 0; padding: 10px 16px;
     <button id="save-summary">Save</button> <button class="secondary" id="summary-now">Send a summary now</button><span id="summary-ok" class="saved"></span>
   </div>
   <p class="muted">Chore format: one per line, <code>icon | chore | days | $value</code>. Days can be <code>daily</code>, <code>weekdays</code>, <code>weekends</code> or day names such as <code>Mon &amp; Fri</code>. The value is optional and counts toward the weekly allowance.</p>
+  <div class="card" id="clock-card" hidden>
+    <h2>🛠️ This clock</h2>
+    <div id="clock-info" class="muted"></div>
+    <label><input type="checkbox" id="auto-update" style="width:auto"> Update by itself (checks once a day)</label>
+    <button class="secondary" id="update-now">Check for an update now</button><span class="saved" id="update-msg"></span>
+  </div>
 </main>
+<div id="login" hidden style="position:fixed;inset:0;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:16px">
+  <form class="card" id="login-form" style="max-width:340px;width:100%">
+    <h2>🔒 Parent PIN</h2>
+    <p class="muted">The same PIN you use on the clock.</p>
+    <input id="login-pin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="8">
+    <button type="submit">Open</button> <span class="saved" id="login-msg" style="color:#e5484d"></span>
+  </form>
+</div>
 <script>
+// A standalone clock asks for the parent PIN before the parent page opens (on a home server it doesn't).
+const _fetch = window.fetch.bind(window);
+let loginShown = false;
+window.fetch = async (...args) => {
+  const r = await _fetch(...args);
+  if (r.status === 401 && !loginShown) { loginShown = true; document.getElementById("login").hidden = false; document.getElementById("login-pin").focus(); }
+  return r;
+};
+document.getElementById("login-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const r = await _fetch("/api/admin/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pin: document.getElementById("login-pin").value }) });
+  if (r.ok) return location.reload();
+  document.getElementById("login-msg").textContent = (await r.json().catch(() => ({}))).error || "Try again";
+});
 const $ = (s, el = document) => el.querySelector(s);
 const post = (url, body) => fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then(r => r.json());
 const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -348,6 +376,32 @@ $("#groc-save").addEventListener("click", async () => {
   $("#groc-ok").textContent = "Saved ✓";
 });
 load().then(() => loadGroc());
+
+// Standalone clock: version, automatic updates and the town (only answers on a standalone clock).
+async function loadClock() {
+  const r = await fetch("/api/update").catch(() => null);
+  if (!r || !r.ok) return;
+  const u = await r.json();
+  const s = await fetch("/api/setup/status").then((r) => r.json()).catch(() => ({}));
+  $("#clock-card").hidden = false;
+  $("#clock-info").innerHTML = [
+    `Version <b>${esc(u.version || "?")}</b>${u.latest && u.latest !== u.version ? ` (newest: ${esc(u.latest)})` : ""}`,
+    u.message ? `${esc(u.message)}${u.checked ? ` <span class="stat">${esc(u.checked.replace("T", " "))}</span>` : ""}` : "",
+    s.ssid ? `Wi-Fi: ${esc(s.ssid)} · ${esc(s.ip || "")}` : "",
+    s.town ? `Town: ${esc(s.town)}` : "",
+  ].filter(Boolean).join("<br>");
+  $("#auto-update").checked = u.auto !== false;
+}
+$("#auto-update").addEventListener("change", async (e) => {
+  await post("/api/admin/settings", { auto_update: e.target.checked });
+  $("#update-msg").textContent = "Saved ✓";
+});
+$("#update-now").addEventListener("click", async () => {
+  const r = await post("/api/update/now", {});
+  $("#update-msg").textContent = r.message || "Checking…";
+  setTimeout(loadClock, 15000);
+});
+loadClock();
 setInterval(() => loadGroc(), 60 * 1000);
 </script>
 </body>

@@ -1,0 +1,99 @@
+#!/bin/bash
+# The few things a standalone clock needs root for. The image installs this as
+# /usr/local/sbin/kidclock-sys and lets the clock's user run it (and only it) with sudo.
+#   status                 JSON: online, Wi-Fi name, address, hotspot
+#   wifi-scan              "name:signal:security" lines (cached while the hotspot is on)
+#   wifi-connect <ssid>    password on stdin; restarts the hotspot if it fails during setup
+#   hotspot-on|hotspot-off the open "KidClock-Setup" network for setting up from a phone
+#   set-tz <Area/City>     set-hostname <name>
+#   update-status          update-now
+set -u
+RUN=/run/kidclock
+HOTSPOT=KidClock-Setup
+mkdir -p "$RUN"
+
+hotspot_on() { nmcli -t -f NAME con show --active 2>/dev/null | grep -qx "$HOTSPOT"; }
+
+scan() {
+  nmcli -t -f SSID,SIGNAL,SECURITY dev wifi list --rescan yes 2>/dev/null | grep -v '^:' > "$RUN/wifi.new" &&
+    [ -s "$RUN/wifi.new" ] && mv "$RUN/wifi.new" "$RUN/wifi.cache"
+}
+
+start_hotspot() {
+  hotspot_on && return 0
+  scan  # one radio: scan now, the list can't refresh while the hotspot is up
+  nmcli con delete "$HOTSPOT" >/dev/null 2>&1
+  nmcli con add type wifi ifname wlan0 con-name "$HOTSPOT" autoconnect no ssid "$HOTSPOT" \
+    802-11-wireless.mode ap 802-11-wireless.band bg ipv4.method shared ipv6.method disabled >/dev/null &&
+    nmcli con up "$HOTSPOT" >/dev/null || return 1
+  # Send every web request on the hotspot to the setup page (phones then open it on their own).
+  nft -f - <<'NFT' 2>/dev/null
+table ip kidclock
+delete table ip kidclock
+table ip kidclock {
+  chain pre { type nat hook prerouting priority -100; iifname "wlan0" tcp dport 80 redirect to :8790; }
+}
+NFT
+  logger -t kidclock "setup hotspot on"
+}
+
+stop_hotspot() {
+  nft delete table ip kidclock 2>/dev/null
+  if hotspot_on; then nmcli con down "$HOTSPOT" >/dev/null 2>&1; logger -t kidclock "setup hotspot off"; fi
+  return 0
+}
+
+case "${1:-}" in
+  status)
+    online=false
+    nmcli -t -f CONNECTIVITY general 2>/dev/null | grep -qx full && online=true
+    ssid=$(nmcli -t -f ACTIVE,SSID dev wifi 2>/dev/null | sed -n 's/^yes://p' | head -n1)
+    ip=$(ip -4 -o addr show wlan0 2>/dev/null | awk '{print $4}' | cut -d/ -f1 | head -n1)
+    [ -z "$ip" ] && ip=$(ip -4 -o addr show eth0 2>/dev/null | awk '{print $4}' | cut -d/ -f1 | head -n1)
+    hs=false; hotspot_on && hs=true
+    python3 -c 'import json,sys; print(json.dumps({"online": sys.argv[1]=="true", "ssid": "" if sys.argv[2]=="true" else sys.argv[3], "ip": sys.argv[4], "hotspot": sys.argv[2]=="true", "hotspot_name": sys.argv[5]}))' \
+      "$online" "$hs" "$ssid" "$ip" "$HOTSPOT"
+    ;;
+  wifi-scan)
+    hotspot_on || scan
+    cat "$RUN/wifi.cache" 2>/dev/null
+    ;;
+  wifi-connect)
+    ssid=${2:?ssid}
+    IFS= read -r pw || true
+    was_hotspot=false; hotspot_on && was_hotspot=true
+    stop_hotspot; sleep 2
+    nmcli con delete "kidclock-wifi" >/dev/null 2>&1
+    if [ -n "$pw" ]; then
+      out=$(nmcli dev wifi connect "$ssid" password "$pw" ifname wlan0 name kidclock-wifi 2>&1)
+    else
+      out=$(nmcli dev wifi connect "$ssid" ifname wlan0 name kidclock-wifi 2>&1)
+    fi
+    rc=$?
+    if [ $rc -ne 0 ]; then
+      nmcli con delete "kidclock-wifi" >/dev/null 2>&1
+      $was_hotspot && start_hotspot
+      echo "Couldn't join $ssid. Check the password and try again."
+      logger -t kidclock "wifi connect to $ssid failed: $out"
+      exit 1
+    fi
+    echo "Connected to $ssid"
+    ;;
+  hotspot-on) start_hotspot ;;
+  hotspot-off) stop_hotspot ;;
+  set-tz)
+    tz=${2:?zone}
+    [[ "$tz" =~ ^[A-Za-z_]+(/[A-Za-z0-9_+-]+)*$ ]] && [ -f "/usr/share/zoneinfo/$tz" ] || { echo "unknown time zone"; exit 1; }
+    timedatectl set-timezone "$tz"
+    ;;
+  set-hostname)
+    name=$(echo "${2:?name}" | tr -cd 'a-z0-9-' | cut -c1-30)
+    [ -n "$name" ] || exit 1
+    hostnamectl set-hostname "$name"
+    sed -i "s/^127\.0\.1\.1.*/127.0.1.1\t$name/" /etc/hosts
+    grep -q '^127\.0\.1\.1' /etc/hosts || printf '127.0.1.1\t%s\n' "$name" >> /etc/hosts
+    ;;
+  update-status) cat /var/lib/kidclock-update/status.json 2>/dev/null || echo '{}' ;;
+  update-now) touch "$RUN/update-now"; systemctl start --no-block kidclock-update.service && echo "Checking for an update now." ;;
+  *) echo "usage: $0 status|wifi-scan|wifi-connect|hotspot-on|hotspot-off|set-tz|set-hostname|update-status|update-now" >&2; exit 2 ;;
+esac

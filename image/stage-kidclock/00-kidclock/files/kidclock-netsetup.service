@@ -1,0 +1,11 @@
+[Unit]
+Description=Kid clock: open the setup hotspot if the clock isn't set up and has no network
+After=NetworkManager.service
+Wants=NetworkManager.service
+
+[Service]
+Type=oneshot
+ExecStart=/home/kid/kidclock/kidclock-netsetup.sh
+
+[Install]
+WantedBy=multi-user.target

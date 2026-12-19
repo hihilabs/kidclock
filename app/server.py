@@ -20,6 +20,7 @@ from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 
 import grocery
+import standalone
 
 DATA = os.environ.get("KIDCLOCK_DATA", "/data")
 WWW = os.path.join(os.path.dirname(os.path.abspath(__file__)), "www")
@@ -916,6 +917,8 @@ class Handler(SimpleHTTPRequestHandler):
     def do_GET(self):
         u = urlparse(self.path)
         q = {k: v[0] for k, v in parse_qs(u.query).items()}
+        if standalone.handle_get(self, u, q):
+            return
         if HUB and (u.path in RELAY_GETS or u.path.startswith("/photos/")):
             if self.relay("GET", cache=u.path in ("/api/grocery", "/api/photos") or u.path.startswith("/photos/")):
                 return
@@ -932,7 +935,7 @@ class Handler(SimpleHTTPRequestHandler):
             kid = cfg.get("kids", {}).get(q.get("kid", ""), {})
             return self.json({"lat": cfg.get("lat"), "lon": cfg.get("lon"), "kid": kid,
                               "admin_url": f"{HUB}/admin" if HUB else None, "local": bool(HUB),
-                              "hub_ok": HUB_UP["ok"] if HUB else True})
+                              "hub_ok": HUB_UP["ok"] if HUB else True, **standalone.config_extra(self)})
         if u.path == "/api/photos":
             kid = safe_kid(q.get("kid", ""))
             if not kid:
@@ -1085,6 +1088,8 @@ class Handler(SimpleHTTPRequestHandler):
     def do_POST(self):
         u = urlparse(self.path)
         q = {k: v[0] for k, v in parse_qs(u.query).items()}
+        if standalone.STANDALONE and standalone.needs_pin(u.path) and not standalone.is_parent(self):
+            return self.json({"error": "pin"}, 401)
         if u.path == "/api/admin/photos/upload":
             kid = safe_kid(q.get("kid", ""))
             n = int(self.headers.get("Content-Length") or 0)
@@ -1099,6 +1104,8 @@ class Handler(SimpleHTTPRequestHandler):
             data = self.body()
         except ValueError:
             return self.json({"error": "bad json"}, 400)
+        if standalone.handle_post(self, u, data):
+            return
         if HUB and (u.path in FORWARD_POSTS or u.path in BOTH_POSTS):
             if u.path in FORWARD_POSTS:
                 if self.relay("POST"):
@@ -1324,6 +1331,10 @@ class Handler(SimpleHTTPRequestHandler):
 if __name__ == "__main__":
     print(f"kidclock on :{PORT}, data={DATA}", flush=True)
     grocery.notify = notify
+    standalone.load, standalone.save, standalone.LOCK = load, save, LOCK
+    if standalone.STANDALONE:
+        print("standalone: this clock is its own hub", flush=True)
+        threading.Thread(target=standalone.town_loop, daemon=True).start()
     if HUB:
         print(f"local mode for {PI_KID}, hub {HUB}", flush=True)
         try:  # one sync before serving, so a fresh Pi has its chores from the first page load
