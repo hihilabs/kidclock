@@ -1,5 +1,5 @@
 # Your family's settings and runtime state live in data/ and never go to git.
-data/
+/data/
 app/www/version.txt
 __pycache__/
 # Per-family Pi files (examples are committed as *.example.*)

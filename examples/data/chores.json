@@ -1,0 +1,90 @@
+{
+ "alex": [
+  {
+   "id": "makebed",
+   "icon": "🛏️",
+   "label": "Make bed",
+   "days": "daily"
+  },
+  {
+   "id": "getdressed",
+   "icon": "👕",
+   "label": "Get dressed",
+   "days": "daily"
+  },
+  {
+   "id": "brushteeth",
+   "icon": "🪥",
+   "label": "Brush teeth",
+   "days": "daily"
+  },
+  {
+   "id": "pickuptoys",
+   "icon": "🧸",
+   "label": "Pick up toys",
+   "days": "daily"
+  },
+  {
+   "id": "packbackpack",
+   "icon": "🎒",
+   "label": "Pack backpack",
+   "days": "weekdays"
+  },
+  {
+   "id": "feedthepet",
+   "icon": "🐾",
+   "label": "Feed the pet",
+   "days": "mon,fri"
+  },
+  {
+   "id": "adventureclothes",
+   "icon": "👕",
+   "label": "Adventure Clothes",
+   "days": "sun"
+  }
+ ],
+ "sam": [
+  {
+   "id": "makebed",
+   "icon": "🛏️",
+   "label": "Make bed",
+   "days": "daily"
+  },
+  {
+   "id": "getdressed",
+   "icon": "👕",
+   "label": "Get dressed",
+   "days": "daily"
+  },
+  {
+   "id": "brushteeth",
+   "icon": "🪥",
+   "label": "Brush teeth",
+   "days": "daily"
+  },
+  {
+   "id": "pickuptoys",
+   "icon": "🧸",
+   "label": "Pick up toys",
+   "days": "daily"
+  },
+  {
+   "id": "packbackpack",
+   "icon": "🎒",
+   "label": "Pack backpack",
+   "days": "weekdays"
+  },
+  {
+   "id": "feedthepet",
+   "icon": "🐾",
+   "label": "Feed the pet",
+   "days": "mon,fri"
+  },
+  {
+   "id": "adventureclothes",
+   "icon": "👕",
+   "label": "Adventure Clothes",
+   "days": "sun"
+  }
+ ]
+}

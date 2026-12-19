@@ -1,0 +1,69 @@
+{
+ "lat": 40.7128,
+ "lon": -74.006,
+ "parent_pin": "1234",
+ "ntfy_server": "https://ntfy.sh",
+ "ntfy_topic": "",
+ "kids": {
+  "alex": {
+   "name": "Alex",
+   "color": "#b07cff",
+   "player": "",
+   "bedtime": "20:00",
+   "wake": "07:00",
+   "max_volume": 100,
+   "photos_album": "",
+   "clock": "analog",
+   "rewards": "stickers",
+   "pet_name": "",
+   "background": "sky",
+   "interest": "",
+   "school": {
+    "leave": "07:30",
+    "days": "weekdays",
+    "pack": {}
+   },
+   "cartoons": {
+    "enabled": true,
+    "minutes": 60,
+    "from": "07:00",
+    "until": "19:30",
+    "hide": []
+   },
+   "features": {
+    "chores": true,
+    "grocery": true
+   }
+  },
+  "sam": {
+   "name": "Sam",
+   "color": "#2ec4b6",
+   "player": "",
+   "bedtime": "20:00",
+   "wake": "07:00",
+   "max_volume": 100,
+   "photos_album": "",
+   "clock": "digital",
+   "rewards": "streak",
+   "interest": "nasa",
+   "background": "sky",
+   "pet_name": "",
+   "school": {
+    "leave": "",
+    "days": "weekdays",
+    "pack": {}
+   },
+   "cartoons": {
+    "enabled": false,
+    "minutes": 60,
+    "from": "07:00",
+    "until": "19:30",
+    "hide": []
+   },
+   "features": {
+    "chores": true,
+    "grocery": true
+   }
+  }
+ }
+}
