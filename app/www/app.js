@@ -17,6 +17,9 @@ async function getJSON(url, opts) {
 /* ---------- clock + night/morning ---------- */
 const mins = (hhmm) => { const [h, m] = (hhmm || "0:0").split(":").map(Number); return h * 60 + m; };
 let wokenUntil = 0;
+// little, kid, teen or adult: from the birthday, or picked on the parent page
+const stage = () => cfg.kid.stage_now || "kid";
+const grown = () => ["teen", "adult"].includes(stage());
 
 function tick() {
   const now = new Date();
@@ -29,8 +32,9 @@ function tick() {
 
   const t = now.getHours() * 60 + now.getMinutes();
   const bed = mins(cfg.kid.bedtime || "20:00"), wake = mins(cfg.kid.wake || "07:00");
-  const night = bed > wake ? (t >= bed || t < wake) : (t >= bed && t < wake);
-  const morning = t >= wake && t < wake + 60;
+  // an alarm before the usual wake time means they're up: no more night screen
+  const night = (bed > wake ? (t >= bed || t < wake) : (t >= bed && t < wake)) && !window.alarmUp?.(now, wake);
+  const morning = t >= wake && t < wake + 60 && !grown();  // teens and grown-ups don't need an OK to get up
   $("night").hidden = !night || Date.now() < wokenUntil;
   $("morning").hidden = !morning || Date.now() < wokenUntil;
 
@@ -296,14 +300,17 @@ document.addEventListener("pointerdown", () => (lastTouch = Date.now()), true);
 $("photos").addEventListener("click", (e) => { e.stopPropagation(); lastTouch = Date.now(); photoCheck(); });
 
 /* ---------- grown-ups settings: hold the clock for 3 seconds, then the PIN ---------- */
-let holdTimer = null, pin = "";
+let holdTimer = null, pin = "", afterPin = null;
+function askPin(then) {
+  afterPin = then; pin = ""; renderPin();
+  $("pinpad").hidden = false; $("settings").hidden = true; $("grownups").hidden = false;
+}
 const postJSON = (url, body) => getJSON(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 const clockEl = $("clockbox");
 
 clockEl.addEventListener("pointerdown", () => {
   holdTimer = setTimeout(() => {
-    pin = ""; renderPin();
-    $("pinpad").hidden = false; $("settings").hidden = true; $("grownups").hidden = false;
+    askPin(openSettings);
   }, 3000);
 });
 for (const ev of ["pointerup", "pointerleave", "pointercancel"]) clockEl.addEventListener(ev, () => clearTimeout(holdTimer));
@@ -319,7 +326,7 @@ document.querySelectorAll(".keys button").forEach((b) => b.addEventListener("cli
   renderPin();
   if (pin.length >= 4) {
     const r = await postJSON("/api/pin", { pin }).catch(() => ({}));
-    if (r.ok) openSettings();
+    if (r.ok) afterPin();
     else if (pin.length === 8) { renderPin(true); pin = ""; setTimeout(renderPin, 700); }
   }
 }));
@@ -331,12 +338,14 @@ function fmtTime(hhmm) {
 function renderSettings() {
   $("gu-bedtime").textContent = fmtTime(cfg.kid.bedtime || "20:00");
   $("gu-wake").textContent = fmtTime(cfg.kid.wake || "07:00");
+  $("gu-alarm_volume").textContent = `${cfg.kid.alarm_volume ?? 60}%`;
   $("gu-max_volume").textContent = `${cfg.kid.max_volume ?? 70}%`;
 }
 function openSettings() {
   $("pinpad").hidden = true; $("settings").hidden = false; $("gu-msg").textContent = "";
   renderSettings();
   window.onSettingsOpen?.();
+  document.querySelector('[data-act="playlists"]').hidden = !!cfg.standalone && !cfg.kid.player;
   document.querySelector('[data-act="wifi"]').hidden = !cfg.standalone;  // only a standalone clock manages its own Wi-Fi
   const url = cfg.admin_url || `${location.origin}/admin`;  // on a Pi the page is local; the parent page is on the hub
   $("admin-url").textContent = url;
@@ -348,6 +357,7 @@ document.querySelectorAll("[data-step]").forEach((b) => b.addEventListener("clic
   const key = b.dataset.step, by = Number(b.dataset.by);
   let val;
   if (key === "max_volume") val = Math.max(0, Math.min(100, (cfg.kid.max_volume ?? 70) + by));
+  else if (key === "alarm_volume") val = Math.max(10, Math.min(100, (cfg.kid.alarm_volume ?? 60) + by));
   else {
     const t = (mins(cfg.kid[key] || (key === "wake" ? "07:00" : "20:00")) + by + 1440) % 1440;
     val = `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`;
@@ -441,7 +451,9 @@ async function loadConfig() {
   try { cfg = await getJSON(`/api/config?kid=${KID}`); store.set("cfg", cfg); }
   catch { cfg = store.get("cfg") || cfg; }
   if (cfg.kid.color) document.documentElement.style.setProperty("--kid", cfg.kid.color);
-  $("chores-title").textContent = cfg.kid.name ? `${cfg.kid.name}'s chores` : "My chores";
+  document.documentElement.dataset.stage = stage();
+  $("chores-title").textContent = grown() ? "To do" : cfg.kid.name ? `${cfg.kid.name}'s chores` : "My chores";
+  $("night-msg").textContent = grown() ? "Good night" : "Sleepy time";
   window.onConfig?.();
 }
 
@@ -451,7 +463,7 @@ async function loadConfig() {
   loadWeather(); setInterval(loadWeather, 15 * 60 * 1000);
   loadChores(); setInterval(loadChores, 30 * 1000);
   pollMusic(); setInterval(pollMusic, 2000);
-  setInterval(loadConfig, 5 * 60 * 1000);
+  setInterval(loadConfig, 60 * 1000);  // a new alarm from the parent page gets here within a minute
   setInterval(checkVersion, 60 * 1000);
   loadPhotos(); setInterval(loadPhotos, 60 * 60 * 1000);
   setInterval(photoCheck, 5000);

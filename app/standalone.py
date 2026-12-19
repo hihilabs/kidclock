@@ -34,6 +34,7 @@ KID_DEFAULTS = {
     "interest": "", "school": {"leave": "", "days": "weekdays", "pack": {}},
     "cartoons": {"enabled": False, "minutes": 60, "from": "07:00", "until": "19:30", "hide": []},
     "features": {"chores": True, "grocery": True},
+    "stage": "auto", "birthday": "", "alarms": [], "alarm_volume": 60, "snooze": 5,
 }
 COLORS = ["#b07cff", "#2ec4b6", "#ff8a5b", "#4f9dff", "#ff5fa2", "#7bd389"]
 
@@ -302,6 +303,8 @@ def finish(h, data):
         return send_json(h, {"error": "Type the kid's name."}, 400)
     if not (pin.isdigit() and 4 <= len(pin) <= 8):
         return send_json(h, {"error": "The PIN needs 4 to 8 digits."}, 400)
+    age = data.get("age")  # setup asks for an age; the clock keeps a birth month, so it grows up by itself
+    birthday = f"{time.localtime().tm_year - age}-{time.localtime().tm_mon:02d}" if type(age) is int and 1 <= age <= 99 else ""
     with LOCK:
         cfg = load("config.json", {})
         kids = cfg.get("kids") or {}
@@ -315,6 +318,8 @@ def finish(h, data):
                 d = load(f, {})
                 d.setdefault(key, starter(f, key))
                 save(f, d)
+        if birthday:
+            kids[key]["birthday"] = birthday
         cfg.update(kids=kids, parent_pin=pin, setup_done=True)
         if town.get("lat") is not None:
             cfg.update(lat=float(town["lat"]), lon=float(town["lon"]),

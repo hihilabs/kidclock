@@ -34,6 +34,7 @@
       <div class="top-side">
         <div id="time-words" class="time-words" hidden></div>
         <div id="date" class="date"></div>
+        <button id="alarm-chip" class="pill alarm-chip" hidden></button>
         <div id="leave" class="pill leave" hidden></div>
       </div>
       <button id="talk" class="talk" aria-label="Message Mom and Dad">💬</button>
@@ -73,6 +74,12 @@
       <div class="chores-head"><span class="groc-title">🛒 Grocery wishes</span><span id="groc-count" class="pill"></span><span class="groc-plus">＋</span></div>
       <ul id="groc-list" class="groc-list"></ul>
     </div>
+
+    <button id="alarm-card" class="glass alarm-card" hidden>
+      <span class="e">⏰</span>
+      <span class="t"><span id="alarm-next"></span><span id="alarm-when" class="sub"></span></span>
+      <span id="alarm-go" class="pill"></span>
+    </button>
 
     <div class="glass music">
       <div class="music-top">
@@ -161,7 +168,8 @@
   <div id="sunrise" class="sunrise"></div>
   <div class="moon">🌙</div>
   <div id="night-time" class="night-time"></div>
-  <div class="night-msg">Sleepy time</div>
+  <div id="night-msg" class="night-msg">Sleepy time</div>
+  <div id="night-alarm" class="night-alarm"></div>
 </div>
 
 <div id="morning" class="overlay morning" hidden>
@@ -197,7 +205,9 @@
         <div class="stepper"><button data-step="bedtime" data-by="-15">−</button><span id="gu-bedtime"></span><button data-step="bedtime" data-by="15">+</button></div>
         <div class="gu-label">☀️ OK to wake</div>
         <div class="stepper"><button data-step="wake" data-by="-15">−</button><span id="gu-wake"></span><button data-step="wake" data-by="15">+</button></div>
-        <div class="gu-label">🔊 Max volume</div>
+        <div class="gu-label">⏰ Alarm volume</div>
+        <div class="stepper"><button data-step="alarm_volume" data-by="-10">−</button><span id="gu-alarm_volume"></span><button data-step="alarm_volume" data-by="10">+</button></div>
+        <div class="gu-label">🎵 Music max volume</div>
         <div class="stepper"><button data-step="max_volume" data-by="-5">−</button><span id="gu-max_volume"></span><button data-step="max_volume" data-by="5">+</button></div>
       </div>
       <div class="gu-card">
@@ -213,6 +223,7 @@
         </div>
       </div>
       <div class="gu-card gu-actions">
+        <button data-act="alarms">⏰ Alarms</button>
         <button data-act="reset">↺ Reset today's chores</button>
         <button data-act="photos">🖼️ Show photos now</button>
         <button data-act="playlists">🎵 Refresh playlists</button>
@@ -225,6 +236,37 @@
       </div>
     </div>
   </div>
+</div>
+
+<!-- alarms: the list, and one being edited -->
+<div id="alarms" class="overlay alarms" hidden>
+  <div class="picker-head">
+    <span>⏰ Alarms</span>
+    <button id="al-speaker" class="chip">🔊 Speaker</button>
+    <button id="al-close" class="close" aria-label="Close">✕</button>
+  </div>
+  <div class="al-body">
+    <div id="al-list" class="al-list"></div>
+    <div id="al-edit" class="gu-card al-edit">
+      <div class="al-time">
+        <div class="al-spin"><button data-al="h" data-by="1">▲</button><span id="al-h"></span><button data-al="h" data-by="-1">▼</button></div>
+        <b>:</b>
+        <div class="al-spin"><button data-al="m" data-by="5">▲</button><span id="al-m"></span><button data-al="m" data-by="-5">▼</button></div>
+        <button id="al-ampm" class="al-ampm"></button>
+      </div>
+      <div id="al-days" class="al-days"></div>
+      <div id="al-sounds" class="seg"></div>
+      <div class="al-btns"><button id="al-delete" class="chip">🗑 Delete</button><button id="al-save" class="chip on">Save</button></div>
+      <div id="al-msg" class="gu-msg"></div>
+    </div>
+  </div>
+</div>
+
+<div id="ring" class="overlay ring" hidden>
+  <div id="ring-emoji" class="ring-emoji">☀️</div>
+  <div id="ring-time" class="ring-time"></div>
+  <div id="ring-label" class="ring-label"></div>
+  <div class="ring-btns"><button id="ring-snooze">💤 Snooze</button><button id="ring-up" class="up">I'm up!</button></div>
 </div>
 
 <div id="calib" class="overlay calib" hidden>
@@ -261,6 +303,7 @@
 <script src="app.js"></script>
 <script src="extras.js"></script>
 <script src="grocery.js"></script>
+<script src="alarms.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.15/hls.min.js"></script>
 <script src="cartoons.js"></script>
 </body>

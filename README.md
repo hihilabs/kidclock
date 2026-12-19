@@ -6,6 +6,8 @@ their own screen with:
 - a big clock (digital or analog), weather, and "what to wear" for today
 - morning chores they tap off, with stickers or streaks, and a note to parents when they're done
 - a grocery wish list they can add to from the screen
+- wake-up alarms with gentle sounds, snooze and a sunrise on the screen; they work with no network
+- it grows with them: little, kid, teen and grown-up looks follow the birthday (or pick one)
 - countdowns, quotes, and a photo frame when nobody's touched it for a few minutes
 - optional: music and cartoons from your own Plex server, and updates to a Discord channel or ntfy
 

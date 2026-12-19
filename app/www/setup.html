@@ -93,8 +93,9 @@ body.kiosk .kb button { height: 44px; }
   <!-- 2. Name -->
   <section class="step" id="s-name" hidden>
     <h1>👋 Whose clock is this?</h1>
-    <p>Type the kid's name. It shows on the clock.</p>
-    <input id="name" class="field" maxlength="24" autocomplete="off">
+    <p>Name and age. The clock grows up with them: alarms, looks and words change with age.</p>
+    <div class="row"><input id="name" class="field grow" maxlength="24" autocomplete="off">
+      <span>Age</span><button id="age-less" aria-label="Younger">−</button><b id="age"></b><button id="age-more" aria-label="Older">+</button></div>
     <div class="msg" id="name-msg"></div>
     <div class="foot"><span></span><button class="go" id="name-next">Next</button></div>
   </section>
@@ -258,7 +259,12 @@ $("wifi-skip").addEventListener("click", () => {
   noWifi = true; done();  // a phone that has already done the other steps
 });
 
-/* ---------- name ---------- */
+/* ---------- name and age ---------- */
+let age = 7;
+const drawAge = (by = 0) => { age = Math.max(1, Math.min(99, age + by)); $("age").textContent = age; };
+$("age-less").addEventListener("click", () => drawAge(-1));
+$("age-more").addEventListener("click", () => drawAge(1));
+drawAge();
 $("name").addEventListener("keydown", (e) => e.key === "Enter" && $("name-next").click());
 $("name-next").addEventListener("click", () => {
   if (!$("name").value.trim()) return say("name-msg", "Type a name first.", "bad");
@@ -319,7 +325,7 @@ $("town-skip").addEventListener("click", () => done());
 const guessTz = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "";
 function finish() {
   // A phone knows its own time zone, so offline setups still get the right time.
-  return post("/api/setup/finish", { name: $("name").value.trim(), pin: pin1, town, town_query: typedTown, tz: town?.tz || (KIOSK ? "" : guessTz()) });
+  return post("/api/setup/finish", { name: $("name").value.trim(), age, pin: pin1, town, town_query: typedTown, tz: town?.tz || (KIOSK ? "" : guessTz()) });
 }
 async function done() {
   if (!KIOSK && !status.configured && !status.online && !noWifi) return show("wifi");  // hotspot: save, then join Wi-Fi last

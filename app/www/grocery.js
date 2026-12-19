@@ -13,6 +13,7 @@
     const chores = on("chores"), grocery = on("grocery");
     document.querySelector(".glass.chores").hidden = !chores;
     $("grocery").hidden = !grocery;
+    document.querySelector(".groc-title").textContent = grown() ? "🛒 Shopping list" : "🛒 Grocery wishes";
     $("grocery").classList.toggle("tall", !chores);  // no chores: the wish list takes their space
     if (grocery) renderGrocery();
   }

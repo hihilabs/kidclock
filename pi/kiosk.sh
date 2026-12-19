@@ -19,9 +19,11 @@ if [ "$KIDCLOCK_LOCAL" = 1 ]; then
     sleep 1
   done
 fi
+# A new sound output starts at 40%, too quiet for an alarm. The clock has its own alarm volume.
+[ "$KIDCLOCK_STANDALONE" = 1 ] && (for i in 1 2 3 4 5 6; do wpctl set-volume @DEFAULT_AUDIO_SINK@ 1.0 2>/dev/null && break; sleep 5; done) &
 exec chromium --kiosk --ozone-platform=wayland \
   --noerrdialogs --disable-infobars --no-first-run --disable-session-crashed-bubble \
-  --disable-pinch --overscroll-history-navigation=0 --password-store=basic \
+  --autoplay-policy=no-user-gesture-required --disable-pinch --overscroll-history-navigation=0 --password-store=basic \
   --disable-features=Translate,LocalNetworkAccessChecks --check-for-update-interval=31536000 \
   --user-data-dir="$HOME/.kidclock-chromium" \
   "$URL$PAGE"

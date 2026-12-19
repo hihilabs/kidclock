@@ -68,6 +68,13 @@ if [ "$tag" = "$current" ]; then
   status "Up to date." "$tag"
   exit 0
 fi
+# A clock can be ahead of the latest release (a card prepared by hand). Never "update" it backwards.
+case "$current" in
+  v[0-9]*) if [ "$(printf '%s\n%s\n' "$tag" "$current" | sort -V | tail -n1)" = "$current" ]; then
+    status "Newer than the latest release ($tag)." "$tag"
+    exit 0
+  fi ;;
+esac
 failed=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("failed", ""))' "$STATE/status.json" 2>/dev/null)
 if [ "$tag" = "$failed" ] && ! $forced; then
   status "Skipped $tag: it didn't start last time. \"Check for an update now\" tries it again." "$tag"

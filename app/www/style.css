@@ -353,3 +353,70 @@ html.fx .bg-photo { filter: blur(22px) brightness(.62) saturate(1.2); }
 .groc-keys button.wide { width: 170px; }
 .groc-keys button.space { width: 420px; font-size: 24px; color: var(--muted); }
 .groc-keys button.add { background: var(--kid); color: #160f26; }
+
+/* ---------- alarms ---------- */
+[hidden].glass, [hidden].pill, #ring-snooze[hidden], #al-delete[hidden] { display: none; }
+.alarm-chip { align-self: flex-start; font-size: 24px; color: var(--text); }
+.alarm-card { display: flex; align-items: center; gap: 18px; width: 100%; text-align: left; }
+.alarm-card:active { transform: scale(.99); }
+.alarm-card .e { font-size: 54px; line-height: 1; }
+.alarm-card .t { flex: 1; font-size: 40px; line-height: 1.05; }
+.alarm-card .sub { display: block; font-size: 22px; color: var(--muted); }
+.night-alarm { font-size: 30px; margin-top: 14px; min-height: 40px; }
+
+.overlay.alarms { background: var(--bg); justify-content: flex-start; align-items: stretch; text-align: left; padding: 24px 28px; z-index: 21; }
+.al-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1.15fr; gap: 20px; }
+.al-list { display: flex; flex-direction: column; gap: 12px; overflow-y: auto; scrollbar-width: none; }
+.al-row { display: flex; align-items: center; background: var(--card); border: 3px solid transparent; border-radius: 22px; padding: 10px 16px; flex: none; }
+.al-row.sel, .al-add.sel { border-color: var(--kid); }
+.al-row.off b, .al-row.off span { opacity: .45; }
+.al-pick { flex: 1; text-align: left; min-width: 0; }
+.al-pick b { display: block; font-size: 38px; font-weight: 900; }
+.al-pick span { font-size: 20px; color: var(--muted); }
+.al-sw { width: 92px; height: 54px; border-radius: 99px; background: var(--card-2); padding: 5px; flex: none; }
+.al-sw i { display: block; width: 44px; height: 44px; border-radius: 50%; background: var(--muted); transition: transform .15s; }
+.al-sw.on { background: var(--kid); }
+.al-sw.on i { transform: translateX(38px); background: #fff; }
+.al-add { flex: none; font-size: 26px; padding: 18px; border-radius: 22px; border: 3px solid transparent; background: var(--card); color: var(--muted); }
+.al-edit { gap: 14px; }
+.al-time { display: flex; align-items: center; justify-content: center; gap: 14px; font-size: 76px; font-weight: 900; font-variant-numeric: tabular-nums; }
+.al-spin { display: flex; flex-direction: column; align-items: center; width: 130px; line-height: 1.05; }
+.al-spin button { width: 130px; height: 62px; border-radius: 18px; background: var(--card-2); font-size: 28px; }
+.al-ampm { font-size: 36px; width: 104px; height: 84px; border-radius: 20px; background: var(--card-2); }
+.al-days { display: flex; gap: 8px; }
+.al-days button { flex: 1; height: 60px; border-radius: 16px; background: var(--card-2); font-size: 22px; color: var(--muted); }
+.al-days .once { flex: 1.5; }
+.al-days button.on { background: var(--kid); color: #160f26; }
+.al-edit .seg button { height: 56px; font-size: 20px; }
+.al-btns { display: flex; justify-content: space-between; margin-top: auto; }
+.al-btns .chip { font-size: 28px; padding: 14px 30px; }
+#al-save { margin-left: auto; }
+
+.overlay.ring { z-index: 40; background: radial-gradient(circle at 50% 110%, #ffd27a, #ff9a5a 40%, #b0487a 75%, #4a2a6e); color: #fff; gap: 6px; }
+.ring-emoji { font-size: 130px; line-height: 1.1; animation: bob 2.4s ease-in-out infinite; }
+.ring-time { font-size: 150px; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
+.ring-label { font-size: 46px; }
+.ring-btns { display: flex; gap: 28px; margin-top: 26px; }
+.ring-btns button { font-size: 34px; padding: 28px 40px; border-radius: 999px; background: rgb(0 0 0 / .3); }
+.ring-btns .up { background: #fff; color: #5a2350; padding: 28px 70px; font-size: 42px; }
+.ring-btns button:active { transform: scale(.95); }
+
+/* ---------- growing up: little, kid (the plain look), teen, adult ---------- */
+html[data-stage="little"] #chore-list li { min-height: 84px; font-size: 34px; }
+html[data-stage="little"] #chore-list .e { font-size: 54px; width: 64px; }
+html[data-stage="little"] .ring-btns .up { padding: 40px 110px; font-size: 56px; }
+html[data-stage="teen"] .sky::after, html[data-stage="adult"] .sky::after { opacity: .5; }
+html[data-stage="teen"], html[data-stage="adult"] { --radius: 18px; }
+html[data-stage="adult"] { --glass: rgb(12 12 18 / .7); }
+html[data-stage="teen"] .moon, html[data-stage="adult"] .moon, html[data-stage="adult"] #talk { display: none; }
+html[data-stage="teen"] .ring-emoji, html[data-stage="adult"] .ring-emoji { animation: none; font-size: 90px; }
+.pill:empty, .talk[hidden], .gu-actions [hidden] { display: none; }
+
+@media (max-height: 520px) {  /* the 7" 800x480 display */
+  .ring-emoji, html[data-stage] .ring-emoji { font-size: 70px; }
+  .ring-time { font-size: 110px; }
+  .ring-label { font-size: 32px; }
+  .ring-btns { margin-top: 14px; }
+  .ring-btns button { font-size: 26px; padding: 20px 28px; }
+  .ring-btns .up, html[data-stage="little"] .ring-btns .up { font-size: 34px; padding: 22px 60px; }
+}

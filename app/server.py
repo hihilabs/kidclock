@@ -19,6 +19,7 @@ from datetime import datetime, timedelta
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 
+import alarms
 import grocery
 import standalone
 
@@ -725,8 +726,8 @@ HUB_UP = {"ok": False, "at": 0}
 RELAY_GETS = ("/api/grocery", "/api/calibrate", "/api/photos", "/api/admin/photos", "/api/admin", "/admin")
 FORWARD_POSTS = ("/api/grocery/add", "/api/grocery/remove", "/api/admin/grocery", "/api/calibration",
                  "/api/admin/calibrate")                   # the hub handles these
-BOTH_POSTS = ("/api/admin/settings", "/api/notes/read")    # handled here and passed on to the hub
-QUEUE_POSTS = ("/api/grocery/add", "/api/grocery/remove", "/api/admin/settings", "/api/notes/read")
+BOTH_POSTS = ("/api/admin/settings", "/api/admin/alarms", "/api/notes/read")    # handled here and passed on to the hub
+QUEUE_POSTS = ("/api/grocery/add", "/api/grocery/remove", "/api/admin/settings", "/api/admin/alarms", "/api/notes/read")
 PULLED = ("config.json", "chores.json", "quotes.json", "notes.json")
 
 
@@ -869,7 +870,7 @@ class Handler(SimpleHTTPRequestHandler):
         super().__init__(*a, directory=WWW, **kw)
 
     def log_message(self, fmt, *args):
-        if not self.path.startswith(("/api/chores?", "/api/player/", "/api/photos", "/photos/", "/api/music/now", "/api/art", "/api/calibrate?", "/api/extras", "/api/bt/", "/api/cartoons/hls/", "/api/cartoons/progress", "/api/grocery", "/api/sync", "/version.txt", "/sw.js")):
+        if not self.path.startswith(("/api/chores?", "/api/player/", "/api/photos", "/photos/", "/api/music/now", "/api/art", "/api/calibrate?", "/api/extras", "/api/config", "/api/bt/", "/api/cartoons/hls/", "/api/cartoons/progress", "/api/grocery", "/api/sync", "/version.txt", "/sw.js")):
             super().log_message(fmt, *args)
 
     def end_headers(self):
@@ -932,8 +933,10 @@ class Handler(SimpleHTTPRequestHandler):
                               "days": kid_days(load("state.json", {}), kid)})
         if u.path == "/api/config":
             cfg = load("config.json", {})
-            kid = cfg.get("kids", {}).get(q.get("kid", ""), {})
+            kid = dict(cfg.get("kids", {}).get(q.get("kid", ""), {}))
+            kid.update(stage_now=alarms.stage_of(kid), light=alarms.light(kid))
             return self.json({"lat": cfg.get("lat"), "lon": cfg.get("lon"), "kid": kid,
+                              "can_message": bool(cfg.get("ntfy_topic") or load("secrets.json", {}).get("discord_webhook")),
                               "admin_url": f"{HUB}/admin" if HUB else None, "local": bool(HUB),
                               "hub_ok": HUB_UP["ok"] if HUB else True, **standalone.config_extra(self)})
         if u.path == "/api/photos":
@@ -976,6 +979,7 @@ class Handler(SimpleHTTPRequestHandler):
                     "today": chores_for(k),
                     "album_photos": len(load(f"photos/{k}.json", [])),
                     "settings": v,
+                    "stage_now": alarms.stage_of(v),
                 }
             cds = "\n".join(f"{c['date']} | {c.get('emoji', '')} | {c['label']}" + (f" | {','.join(c['kids'])}" if c.get("kids") else "")
                             for c in cfg.get("countdowns", []))
@@ -1187,13 +1191,27 @@ class Handler(SimpleHTTPRequestHandler):
                 cfg = load("config.json", {})
                 kid = cfg.setdefault("kids", {}).setdefault(data["kid"], {})
                 for key in ("bedtime", "wake", "max_volume", "color", "name", "photos_album", "clock", "rewards",
-                            "pet_name", "background", "interest", "school", "effects", "cartoons", "features"):
+                            "pet_name", "background", "interest", "school", "effects", "cartoons", "features",
+                            "stage", "birthday", "alarm_volume", "snooze"):
                     if key in data:
                         kid[key] = data[key]
                 save("config.json", cfg)
             if "photos_album" in data:
                 threading.Thread(target=refresh_photos, daemon=True).start()
             return self.json({"ok": True})
+        if u.path == "/api/admin/alarms":
+            kid = safe_kid(data.get("kid", ""))
+            if not kid:
+                return self.json({"error": "bad kid"}, 400)
+            with LOCK:
+                cfg = load("config.json", {})
+                k = cfg["kids"][kid]
+                try:
+                    k["alarms"] = alarms.clean(data.get("alarms"), k.get("alarms"))
+                except ValueError as e:
+                    return self.json({"error": str(e)}, 400)
+                save("config.json", cfg)
+            return self.json({"ok": True, "alarms": k["alarms"]})
         if u.path == "/api/admin/photos/delete":
             kid = safe_kid(data.get("kid", ""))
             name = os.path.basename(data.get("url", ""))

@@ -38,6 +38,12 @@ textarea.short { min-height: 90px; }
 .notes li { padding: 6px 0; border-top: 1px solid var(--line); font-size: 15px; }
 .stat { font-size: 14px; color: var(--muted); font-weight: 400; }
 label.upload { display: inline-block; margin: 10px 10px 0 0; padding: 10px 16px; border: 1px dashed var(--accent); border-radius: 10px; color: var(--accent); font-size: 15px; font-weight: 600; }
+#login[hidden] { display: none !important; }  /* its inline display:flex would win, and cover the page */
+.alarm-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid #8884; }
+.alarm-row input, .alarm-row select { width: auto; }
+.alarm-row .days { display: flex; gap: 6px; }
+.alarm-row .days label { display: inline-flex; flex-direction: column; align-items: center; margin: 0; font-size: 13px; }
+.alarm-row .lbl { flex: 1; min-width: 120px; }
 </style>
 </head>
 <body>
@@ -164,8 +170,22 @@ async function load() {
       <div class="row">
         <div><label>Bedtime</label><input type="time" name="bedtime" value="${esc(s.bedtime || "20:00")}"></div>
         <div><label>OK-to-wake</label><input type="time" name="wake" value="${esc(s.wake || "07:00")}"></div>
-        <div><label>Max volume</label><input type="number" name="max_volume" min="0" max="100" step="5" value="${esc(s.max_volume ?? 70)}"></div>
+        <div><label>Music max volume</label><input type="number" name="max_volume" min="0" max="100" step="5" value="${esc(s.max_volume ?? 70)}"></div>
       </div>
+      <label>⏰ Alarms</label>
+      <div class="alarm-rows"></div>
+      <button class="secondary add-alarm">＋ Add an alarm</button>
+      <div class="row">
+        <div><label>Alarm volume</label><input type="number" name="alarm_volume" min="10" max="100" step="5" value="${esc(s.alarm_volume ?? 60)}"></div>
+        <div><label>Snooze</label><select name="snooze"><option value="0">No snooze</option><option value="5">5 minutes</option><option value="10">10 minutes</option></select></div>
+      </div>
+      <div class="row">
+        <div><label>Grows with ${esc(k.name)}</label><select name="stage">
+          <option value="auto">By birthday (now: ${{ little: "little", kid: "kid", teen: "teen", adult: "grown-up" }[k.stage_now]})</option>
+          <option value="little">Little (under 6)</option><option value="kid">Kid (6 to 11)</option><option value="teen">Teen (12 to 17)</option><option value="adult">Grown-up (18+)</option></select></div>
+        <div><label>Born (month)</label><input type="month" name="birthday" value="${esc(s.birthday || "")}"></div>
+      </div>
+      <div class="muted">Little and kid: alarms need the parent PIN. Teens and grown-ups set their own on the clock.</div>
       <div class="row">
         <div><label>Clock</label><select name="clock"><option value="digital">Digital</option><option value="analog">Analog (hands)</option></select></div>
         <div><label>Rewards</label><select name="rewards"><option value="stickers">Sticker chart + pet</option><option value="streak">Streaks + levels</option></select></div>
@@ -220,8 +240,15 @@ async function load() {
       await post("/api/admin/calibration/reset", { kid });
       $(".cal-msg", el).textContent = "Reset. The screen restarts within about 2 minutes.";
     });
+    const rows = $(".alarm-rows", el);
+    for (const a of s.alarms || []) rows.appendChild(alarmRow(a));
+    $(".add-alarm", el).addEventListener("click", () => rows.appendChild(alarmRow({ time: s.wake || "07:00", days: "mon,tue,wed,thu,fri", on: true })));
+    $('[name="snooze"]', el).value = String(s.snooze ?? 5);
+    $('[name="stage"]', el).value = s.stage || "auto";
     for (const key of ["clock", "rewards", "background", "interest"]) $(`[name="${key}"]`, el).value = s[key] || $(`[name="${key}"] option`, el).value;
     $(".save", el).addEventListener("click", async () => {
+      const al = await post("/api/admin/alarms", { kid, alarms: [...rows.children].map((r) => r.read()) });
+      if (!al.ok) { $(".saved", el).textContent = al.error || "Couldn't save the alarms"; return; }
       await post("/api/admin/chores", { kid, text: $("textarea", el).value });
       await post("/api/admin/quotes", { kid, text: $('[name="quotes"]', el).value });
       const pack = {};
@@ -235,6 +262,10 @@ async function load() {
         bedtime: $('[name="bedtime"]', el).value,
         wake: $('[name="wake"]', el).value,
         max_volume: Number($('[name="max_volume"]', el).value),
+        alarm_volume: Number($('[name="alarm_volume"]', el).value),
+        snooze: Number($('[name="snooze"]', el).value),
+        stage: $('[name="stage"]', el).value,
+        birthday: $('[name="birthday"]', el).value,
         photos_album: $('[name="photos_album"]', el).value.trim(),
         clock: $('[name="clock"]', el).value,
         rewards: $('[name="rewards"]', el).value,
@@ -258,6 +289,21 @@ async function load() {
     wrap.appendChild(el);
     loadPhotos(kid, el);
   }
+}
+
+function alarmRow(a) {
+  const r = document.createElement("div");
+  r.className = "alarm-row";
+  const on = (d) => a.days !== "once" && a.days.split(",").includes(d);
+  r.innerHTML = `<input type="checkbox" class="on" ${a.on === false ? "" : "checked"} title="On"><input type="time" value="${esc(a.time)}">
+    <span class="days">${["mon", "tue", "wed", "thu", "fri", "sat", "sun"].map((d) => `<label><input type="checkbox" value="${d}" ${on(d) ? "checked" : ""}>${d[0].toUpperCase() + d[1]}</label>`).join("")}</span>
+    <input class="lbl" maxlength="30" placeholder="Label (School)" value="${esc(a.label || "")}">
+    <select>${[["chimes", "Chimes"], ["birds", "Birds"], ["sunrise", "Soft tune"], ["classic", "Beep"]].map(([v, t]) => `<option value="${v}" ${a.sound === v ? "selected" : ""}>${t}</option>`).join("")}</select>
+    <button class="secondary del" title="Delete">✕</button><span class="muted">No days ticked = once</span>`;
+  $(".del", r).addEventListener("click", () => r.remove());
+  r.read = () => ({ id: a.id, on: $(".on", r).checked, time: $("input[type=time]", r).value, label: $(".lbl", r).value, sound: $("select", r).value,
+    days: [...r.querySelectorAll(".days input:checked")].map((x) => x.value).join(",") || "once" });
+  return r;
 }
 
 async function loadPhotos(kid, el) {
