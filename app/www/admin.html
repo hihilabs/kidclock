@@ -5,115 +5,194 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Kid Clock Admin</title>
 <style>
-:root { --bg: #f7f6fb; --card: #fff; --text: #1d1a2b; --muted: #6b6683; --line: #e4e1ee; --accent: #6d4aff; --ok: #1f9d55; }
+:root { --bg: #f3f1fa; --card: #fff; --field: #f7f6fb; --text: #1d1a2b; --muted: #6b6683; --line: #e4e1ee; --accent: #6d4aff; --ok: #1f9d55; --bad: #d63a42; }
 @media (prefers-color-scheme: dark) {
-  :root { --bg: #12101c; --card: #1f1b2e; --text: #f3f0ff; --muted: #a49cc2; --line: #2f2a45; --accent: #b07cff; --ok: #3ddc84; }
+  :root { --bg: #12101c; --card: #1f1b2e; --field: #15121f; --text: #f3f0ff; --muted: #a49cc2; --line: #2f2a45; --accent: #a98bff; --ok: #3ddc84; --bad: #ff7b82; color-scheme: dark; }
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.45 system-ui, sans-serif; }
-main { max-width: 760px; margin: 0 auto; padding: 16px; }
-h1 { font-size: 22px; margin: 8px 0 16px; }
-h2 { font-size: 19px; margin: 0 0 12px; display: flex; align-items: center; gap: 8px; }
-.dot { width: 14px; height: 14px; border-radius: 50%; display: inline-block; }
-.card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin-bottom: 16px; }
-label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
-textarea, input { width: 100%; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px; }
+main { max-width: 1040px; margin: 0 auto; padding: 16px; }
+h2 { font-size: 19px; margin: 26px 4px 12px; display: flex; align-items: center; gap: 10px; }
+h3 { font-size: 16px; margin: 20px 0 4px; }
+h3:first-child { margin-top: 0; }
+p { margin: 6px 0; }
+
+/* right now */
+.now { border-radius: 24px; padding: 22px 24px; color: #fff; background: linear-gradient(160deg, #2f6fc4, #5aa3dc); display: flex; flex-wrap: wrap; gap: 14px 34px; align-items: center; margin-bottom: 16px; }
+.now.night { background: linear-gradient(160deg, #0b1030, #34307a); }
+.now.low { background: linear-gradient(160deg, #3a2d6b, #b34f7e 70%, #d98650); }
+.now-time { font-size: 60px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.now-time small { font-size: 22px; margin-left: 4px; }
+.now-date { font-size: 16px; opacity: .9; margin-top: 6px; }
+.now-kids { flex: 1; min-width: 260px; display: flex; flex-direction: column; gap: 14px; }
+.now-kid b { font-size: 20px; display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { background: rgb(0 0 0 / .32); border-radius: 99px; padding: 5px 13px; font-size: 15px; }
+.dot { width: 14px; height: 14px; border-radius: 50%; display: inline-block; flex: none; }
+
+/* tiles: closed they show what's set, open they take the full width */
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; margin-bottom: 12px; }
+.tile { background: var(--card); border: 1px solid var(--line); border-radius: 18px; }
+.tile[open] { grid-column: 1 / -1; }
+.tile > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 14px; padding: 16px; border-radius: 18px; }
+.tile > summary::-webkit-details-marker { display: none; }
+.tile > summary:focus-visible { outline: 3px solid var(--accent); }
+.tile .ic { font-size: 28px; line-height: 1; }
+.tile .tt { flex: 1; min-width: 0; }
+.tile .tt b { display: block; font-size: 17px; }
+.tile .tt small { display: block; color: var(--muted); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tile > summary::after { content: "›"; color: var(--muted); font-size: 24px; transition: transform .15s; }
+.tile[open] > summary::after { transform: rotate(90deg); }
+.tile .in { padding: 0 16px 18px; }
+
+label { display: block; font-size: 13px; color: var(--muted); margin: 12px 0 4px; }
+label.check { display: flex; align-items: center; gap: 8px; font-size: 15px; color: var(--text); }
+textarea, input, select { width: 100%; font: inherit; color: var(--text); background: var(--field); border: 1px solid var(--line); border-radius: 10px; padding: 10px; }
+input[type=checkbox] { width: 20px; height: 20px; flex: none; margin: 0; accent-color: var(--accent); }
 textarea { min-height: 170px; font-family: ui-monospace, monospace; font-size: 15px; }
-.row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-button { font: inherit; font-weight: 600; background: var(--accent); color: #fff; border: 0; border-radius: 10px; padding: 10px 16px; margin-top: 12px; }
+textarea.short { min-height: 90px; }
+.row { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0 12px; }
+button { font: inherit; font-weight: 600; background: var(--accent); color: #fff; border: 0; border-radius: 10px; padding: 10px 16px; margin: 12px 6px 0 0; cursor: pointer; }
+@media (prefers-color-scheme: dark) { button { color: #160f26; } }
 button.secondary { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
+button:disabled { opacity: .5; }
 .today { list-style: none; padding: 0; margin: 0 0 6px; }
 .today li { padding: 4px 0; }
 .today .done { color: var(--ok); }
 .muted { color: var(--muted); font-size: 14px; }
-code { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; word-break: break-all; }
+code { background: var(--field); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; word-break: break-all; }
 .saved { color: var(--ok); font-size: 14px; margin-left: 10px; }
-.photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 8px; }
-.thumb { position: relative; aspect-ratio: 1; border-radius: 10px; overflow: hidden; background: var(--bg); }
+.bad { color: var(--bad); }
+.photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 8px; margin-top: 8px; }
+.thumb { position: relative; aspect-ratio: 1; border-radius: 10px; overflow: hidden; background: var(--field); }
 .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.thumb button { position: absolute; top: 4px; right: 4px; margin: 0; padding: 0; width: 28px; height: 28px; border-radius: 50%; background: rgb(0 0 0 / .6); font-size: 14px; }
-select { width: 100%; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px; }
-textarea.short { min-height: 90px; }
+.thumb button { position: absolute; top: 4px; right: 4px; margin: 0; padding: 0; width: 28px; height: 28px; border-radius: 50%; background: rgb(0 0 0 / .6); color: #fff; font-size: 14px; }
 .notes { list-style: none; padding: 0; margin: 10px 0 0; }
 .notes li { padding: 6px 0; border-top: 1px solid var(--line); font-size: 15px; }
 .stat { font-size: 14px; color: var(--muted); font-weight: 400; }
-label.upload { display: inline-block; margin: 10px 10px 0 0; padding: 10px 16px; border: 1px dashed var(--accent); border-radius: 10px; color: var(--accent); font-size: 15px; font-weight: 600; }
-#login[hidden] { display: none !important; }  /* its inline display:flex would win, and cover the page */
-.alarm-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid #8884; }
-.alarm-row input, .alarm-row select { width: auto; }
+label.upload { display: inline-block; margin: 10px 10px 0 0; padding: 10px 16px; border: 1px dashed var(--accent); border-radius: 10px; color: var(--accent); font-size: 15px; font-weight: 600; cursor: pointer; }
+.alarm-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.alarm-row input:not([type=checkbox]), .alarm-row select { width: auto; }
 .alarm-row .days { display: flex; gap: 6px; }
 .alarm-row .days label { display: inline-flex; flex-direction: column; align-items: center; margin: 0; font-size: 13px; }
 .alarm-row .lbl { flex: 1; min-width: 120px; }
+.alarm-row .del { margin: 0; padding: 8px 12px; }
+.nets { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; max-width: 460px; }
+.nets button { margin: 0; background: var(--field); color: var(--text); border: 1px solid var(--line); text-align: left; display: flex; justify-content: space-between; gap: 10px; }
+.nets button.sel { border-color: var(--accent); }
+.toast { position: fixed; left: 50%; bottom: 22px; transform: translate(-50%, 90px); background: var(--text); color: var(--bg); border-radius: 99px; padding: 12px 22px; font-weight: 600; transition: transform .25s; z-index: 5; }
+.toast:empty { display: none; }
+.toast.in { transform: translate(-50%, 0); }
+#login { position: fixed; inset: 0; background: var(--bg); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 10; }
+#login form { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 20px; width: 100%; max-width: 340px; }
+#login h2 { margin: 0 0 8px; }
 </style>
 </head>
 <body>
 <main>
-  <h1>Kid Clock</h1>
-  <div class="card">
-    <h2>💌 Send a note</h2>
-    <p class="muted">Pops up on their screen until they tap “Got it”, then you get a notification that they read it.</p>
-    <div class="row">
-      <div><label>To</label><select id="note-to"></select></div>
-      <div><label>From</label><input id="note-from" value="Mom"></div>
-      <div><label>Emoji</label><select id="note-emoji"><option>❤️</option><option>💌</option><option>🌟</option><option>🍀</option><option>🎉</option><option>🤗</option><option>💪</option><option>🌈</option></select></div>
-    </div>
-    <label>Message</label>
-    <input id="note-text" placeholder="I love you!" maxlength="200">
-    <button id="send-note">Send note</button><span id="note-ok" class="saved"></span>
-    <ul id="notes" class="notes"></ul>
-  </div>
-  <div class="card">
-    <h2>🛒 Grocery wishes <span id="groc-open" class="stat"></span></h2>
-    <p class="muted">What the kids asked for from their screens. Tick an item once it's in the cart; bought items drop off after 2 days.</p>
-    <ul id="groc" class="today"></ul>
-    <div class="row"><div style="grid-column: span 2"><input id="groc-add" placeholder="Add something yourself" maxlength="40"></div>
-      <div><button id="groc-add-btn" style="margin-top:0;width:100%">Add</button></div></div>
-    <button class="secondary" id="groc-clear">Clear bought items</button>
-    <label><input type="checkbox" id="groc-notify" style="width:auto"> Notify me when a kid adds something</label>
-    <label>Quick-add buttons on the screens: one per line, <code>emoji | item</code></label>
-    <textarea id="groc-favs" class="short"></textarea>
-    <button id="groc-save">Save</button><span id="groc-ok" class="saved"></span>
+  <section id="now" class="now"></section>
+  <div class="grid">
+    <details class="tile" data-t="note">
+      <summary><span class="ic">💌</span><span class="tt"><b>Send a note</b><small id="h-note">Pops up on their screen</small></span></summary>
+      <div class="in">
+        <p class="muted">Pops up on their screen until they tap “Got it”, then you get a notification that they read it.</p>
+        <div class="row">
+          <div><label>To</label><select id="note-to"></select></div>
+          <div><label>From</label><input id="note-from" value="Mom"></div>
+          <div><label>Emoji</label><select id="note-emoji"><option>❤️</option><option>💌</option><option>🌟</option><option>🍀</option><option>🎉</option><option>🤗</option><option>💪</option><option>🌈</option></select></div>
+        </div>
+        <label>Message</label>
+        <input id="note-text" placeholder="I love you!" maxlength="200">
+        <button id="send-note">Send note</button><span id="note-ok" class="saved"></span>
+        <ul id="notes" class="notes"></ul>
+      </div>
+    </details>
+    <details class="tile" data-t="groc">
+      <summary><span class="ic">🛒</span><span class="tt"><b>Grocery wishes</b><small id="h-groc">Nothing on the list</small></span></summary>
+      <div class="in">
+        <p class="muted">What the kids asked for from their screens. Tick an item once it's in the cart; bought items drop off after 2 days.</p>
+        <ul id="groc" class="today"></ul>
+        <label>Add something yourself</label>
+        <input id="groc-add" maxlength="40">
+        <button id="groc-add-btn">Add</button><button class="secondary" id="groc-clear">Clear bought items</button>
+        <label class="check"><input type="checkbox" id="groc-notify"> Notify me when a kid adds something</label>
+        <label>Quick-add buttons on the screens: one per line, <code>emoji | item</code></label>
+        <textarea id="groc-favs" class="short"></textarea>
+        <button id="groc-save">Save</button><span id="groc-ok" class="saved"></span>
+      </div>
+    </details>
+    <details class="tile" data-t="fam">
+      <summary><span class="ic">🗓️</span><span class="tt"><b>Countdowns &amp; calendar</b><small id="h-fam">Birthdays, trips, events</small></span></summary>
+      <div class="in">
+        <label>Countdowns: one per line, <code>date | emoji | what | kids</code> (kids optional, e.g. <code>sam</code>)</label>
+        <textarea id="countdowns" class="short" placeholder="2026-11-26 | 🦃 | Thanksgiving at Grandma's"></textarea>
+        <label>Family Google Calendar: “Secret address in iCal format” from Google Calendar settings</label>
+        <input id="calendar" placeholder="https://calendar.google.com/calendar/ical/…/basic.ics">
+        <button id="save-family">Save</button><span id="family-ok" class="saved"></span>
+      </div>
+    </details>
   </div>
   <div id="kids"></div>
-  <div class="card">
-    <h2>🗓️ Countdowns &amp; calendar</h2>
-    <label>Countdowns: one per line, <code>date | emoji | what | kids</code> (kids optional, e.g. <code>sam</code>)</label>
-    <textarea id="countdowns" class="short" placeholder="2026-11-26 | 🦃 | Thanksgiving at Grandma's"></textarea>
-    <label>Family Google Calendar: “Secret address in iCal format” from Google Calendar settings</label>
-    <input id="calendar" placeholder="https://calendar.google.com/calendar/ical/…/basic.ics">
-    <button id="save-family">Save</button><span id="family-ok" class="saved"></span>
-  </div>
-  <div class="card">
-    <h2>🔒 Screen PIN</h2>
-    <p class="muted">Hold the clock on a kid's screen for 3 seconds to open its settings. This PIN unlocks it (4–8 digits).</p>
-    <input id="pin" type="password" inputmode="numeric" pattern="[0-9]*" placeholder="New PIN" autocomplete="off">
-    <button id="save-pin">Save PIN</button><span id="pin-ok" class="saved"></span>
-  </div>
-  <div class="card">
-    <h2>🔔 Notifications</h2>
-    <p class="muted">Install the <b>ntfy</b> app and subscribe to this topic on server <code id="server"></code>:</p>
-    <p><code id="topic"></code></p>
-    <button class="secondary" id="test">Send a test notification</button><span id="test-ok" class="saved"></span>
-    <h2 style="margin-top:22px">💬 Discord</h2>
-    <p class="muted">Sends the same updates to a Discord channel (chores done, grocery wishes, messages from the kids), plus a chore summary each evening.
-      In Discord open the channel's ⚙️ settings → Integrations → Webhooks → New Webhook → Copy Webhook URL, and paste it here. It's stored on your home server and never shown again.</p>
-    <p id="discord-state" class="muted"></p>
-    <input id="discord" type="password" autocomplete="off" placeholder="https://discord.com/api/webhooks/…">
-    <button id="save-discord">Save</button> <button class="secondary" id="clear-discord">Remove</button><span id="discord-ok" class="saved"></span>
-    <label>Evening chore summary at (leave empty to turn it off)</label>
-    <input id="summary-time" type="time">
-    <button id="save-summary">Save</button> <button class="secondary" id="summary-now">Send a summary now</button><span id="summary-ok" class="saved"></span>
-  </div>
-  <p class="muted">Chore format: one per line, <code>icon | chore | days | $value</code>. Days can be <code>daily</code>, <code>weekdays</code>, <code>weekends</code> or day names such as <code>Mon &amp; Fri</code>. The value is optional and counts toward the weekly allowance.</p>
-  <div class="card" id="clock-card" hidden>
-    <h2>🛠️ This clock</h2>
-    <div id="clock-info" class="muted"></div>
-    <label><input type="checkbox" id="auto-update" style="width:auto"> Update by itself (checks once a day)</label>
-    <button class="secondary" id="update-now">Check for an update now</button><span class="saved" id="update-msg"></span>
+  <h2>This home</h2>
+  <div class="grid">
+    <details class="tile" data-t="net" id="net-card" hidden>
+      <summary><span class="ic">📶</span><span class="tt"><b>Wi-Fi &amp; network</b><small id="h-net"></small></span></summary>
+      <div class="in">
+        <div id="net-info"></div>
+        <button id="net-scan">Find Wi-Fi networks</button>
+        <div id="nets" class="nets"></div>
+        <form id="net-join" hidden>
+          <label>Password for <b id="net-ssid"></b></label>
+          <input id="net-pw" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="64" style="max-width:460px">
+          <label class="check"><input type="checkbox" id="net-show"> Show the password</label>
+          <button type="submit" id="net-go">Join</button>
+        </form>
+        <p id="net-msg"></p>
+      </div>
+    </details>
+    <details class="tile" data-t="notif">
+      <summary><span class="ic">🔔</span><span class="tt"><b>Notifications</b><small id="h-notif"></small></span></summary>
+      <div class="in">
+        <h3>ntfy app</h3>
+        <p class="muted">Install the <b>ntfy</b> app and subscribe to this topic on server <code id="server"></code>:</p>
+        <p><code id="topic"></code></p>
+        <button class="secondary" id="test">Send a test notification</button><span id="test-ok" class="saved"></span>
+        <h3>Discord</h3>
+        <p class="muted">Sends the same updates to a Discord channel (chores done, grocery wishes, messages from the kids), plus a chore summary each evening.
+          In Discord open the channel's ⚙️ settings → Integrations → Webhooks → New Webhook → Copy Webhook URL, and paste it here. It stays at home and is never shown again.</p>
+        <p id="discord-state" class="muted"></p>
+        <input id="discord" type="password" autocomplete="off" placeholder="https://discord.com/api/webhooks/…">
+        <button id="save-discord">Save</button><button class="secondary" id="clear-discord">Remove</button><span id="discord-ok" class="saved"></span>
+        <label>Evening chore summary at (leave empty to turn it off)</label>
+        <input id="summary-time" type="time" style="max-width:200px"><br>
+        <button id="save-summary">Save</button><button class="secondary" id="summary-now">Send a summary now</button><span id="summary-ok" class="saved"></span>
+      </div>
+    </details>
+    <details class="tile" data-t="adv">
+      <summary><span class="ic">⚙️</span><span class="tt"><b>Advanced</b><small id="h-adv">PIN and touch</small></span></summary>
+      <div class="in">
+        <div id="clock-card" hidden>
+          <h3>Updates</h3>
+          <div id="clock-info" class="muted"></div>
+          <label class="check"><input type="checkbox" id="auto-update"> Update by itself (checks once a day)</label>
+          <button class="secondary" id="update-now">Check for an update now</button><span class="saved" id="update-msg"></span>
+        </div>
+        <h3>Parent PIN</h3>
+        <p class="muted">Unlocks this page and the settings on the clock (hold the clock for 3 seconds). 4 to 8 digits.</p>
+        <input id="pin" type="password" inputmode="numeric" pattern="[0-9]*" placeholder="New PIN" autocomplete="off" style="max-width:200px"><br>
+        <button id="save-pin">Save PIN</button><span id="pin-ok" class="saved"></span>
+        <p class="muted" id="pin-forgot" hidden>Forgot it one day? Turn the clock off, put its SD card in a computer, and make an empty file called <code>reset-pin</code> on the small drive that shows up (<b>bootfs</b>). Put the card back, and the clock asks for a new PIN. Nothing else changes.</p>
+        <h3>Touch</h3>
+        <p class="muted">If taps land in the wrong place. Targets show up on the clock within 5 seconds.</p>
+        <div id="touch"></div>
+      </div>
+    </details>
   </div>
 </main>
-<div id="login" hidden style="position:fixed;inset:0;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:16px">
-  <form class="card" id="login-form" style="max-width:340px;width:100%">
+<div id="toast" class="toast" role="status"></div>
+<div id="login" hidden>
+  <form id="login-form">
     <h2>🔒 Parent PIN</h2>
     <p class="muted">The same PIN you use on the clock.</p>
     <input id="login-pin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="8">
@@ -139,117 +218,161 @@ const $ = (s, el = document) => el.querySelector(s);
 const post = (url, body) => fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then(r => r.json());
 const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
+const time12 = (hhmm) => { const [h, m] = hhmm.split(":").map(Number); return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`; };
+const mins = (hhmm) => { const [h, m] = hhmm.split(":").map(Number); return h * 60 + m; };
+const hint = (id, text) => { document.getElementById("h-" + id).textContent = text; };
+let toastTimer;
+function toast(text) { const t = document.getElementById("toast"); t.textContent = text; t.classList.add("in"); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("in"), 2600); }
+
+/* ---------- right now ---------- */
+let net = null;  // a standalone clock's network, once known
+function renderNow(d) {
+  const [date, clock] = d.now.split("T"), t = mins(clock), [hm, ap] = time12(clock).split(" ");
+  const day = new Date(date + "T12:00").toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
+  let nights = 0;
+  const kids = Object.values(d.kids).map((k) => {
+    const s = k.settings, bed = mins(s.bedtime || "20:00"), wake = mins(s.wake || "07:00");
+    const night = bed > wake ? t >= bed || t < wake : t >= bed && t < wake, left = (bed - t + 1440) % 1440;
+    nights += night;
+    const chips = [night ? `🌙 Night screen until ${time12(s.wake || "07:00")}` : left <= 90 ? `🛁 Bedtime in ${left} min` : `🌙 Bed at ${time12(s.bedtime || "20:00")}`];
+    chips.push(`⏰ ${k.next_alarm ? `${whenText(date, k.next_alarm)} ${time12(k.next_alarm.slice(11))}` : "No alarm set"}`);
+    if (s.features?.chores !== false && k.today.length) chips.push(`✅ ${k.today.filter((c) => c.done).length} of ${k.today.length} chores`);
+    return `<div class="now-kid"><b><span class="dot" style="background:${esc(s.color || "#999")}"></span>${esc(k.name)}</b><div class="chips">${chips.map((c) => `<span class="chip">${esc(c)}</span>`).join("")}</div></div>`;
+  });
+  const hour = t / 60, el = document.getElementById("now");
+  el.className = "now" + (nights && nights === kids.length || hour < 5 || hour >= 21 ? " night" : hour < 7.5 || hour >= 17 ? " low" : "");
+  el.innerHTML = `<div><div class="now-time">${hm}<small>${ap}</small></div><div class="now-date">${esc(day)}</div></div><div class="now-kids">${kids.join("")}${net ? `<div class="chips"><span class="chip">${esc(netText())}</span></div>` : ""}</div>`;
+}
+function whenText(today, at) {
+  const days = Math.round((new Date(at.slice(0, 10) + "T12:00") - new Date(today + "T12:00")) / 864e5);
+  return days === 0 ? "Today" : days === 1 ? "Tomorrow" : new Date(at).toLocaleDateString(undefined, { weekday: "long" });
+}
+const netText = () => (net.ssid ? `📶 ${net.ssid}` : net.wired ? "🔌 On a network cable" : "⚠️ Not online");
+let last = null;
+async function refreshNow() {
+  const r = await fetch("/api/admin").catch(() => null);
+  if (r?.ok) { last = await r.json(); renderNow(last); }
+}
+
+/* ---------- everything else ---------- */
+const opened = new Set();  // tiles stay open through a save
+function tile(kid, id, icon, title, sub, body) {
+  const key = `${kid}/${id}`;
+  return `<details class="tile" data-key="${esc(key)}" ${opened.has(key) ? "open" : ""}><summary><span class="ic">${icon}</span><span class="tt"><b>${title}</b><small>${esc(sub)}</small></span></summary><div class="in">${body}<button class="save">Save</button></div></details>`;
+}
+
 async function load() {
-  const d = await fetch("/api/admin").then(r => r.json());
+  const r = await fetch("/api/admin");
+  if (!r.ok) return;
+  const d = last = await r.json();
+  renderNow(d);
   $("#topic").textContent = d.ntfy_topic || "(not set)";
   $("#server").textContent = d.ntfy_server;
   $("#countdowns").value = d.countdowns || "";
   $("#calendar").value = d.calendar_ics || "";
   $("#discord-state").textContent = d.discord_set ? "✅ Discord is connected." : "Not connected yet.";
   $("#summary-time").value = d.summary_time || "";
-  $("#note-to").innerHTML = `<option value="all">Both</option>` + Object.entries(d.kids).map(([k, v]) => `<option value="${esc(k)}">${esc(v.name)}</option>`).join("");
-  const names = Object.fromEntries(Object.entries(d.kids).map(([k, v]) => [k, v.name]));
+  hint("notif", [d.discord_set && "Discord on", d.ntfy_topic && "ntfy on"].filter(Boolean).join(" · ") || "Not set up yet");
+  const names = Object.fromEntries(Object.entries(d.kids).map(([k, v]) => [k, v.name])), several = Object.keys(names).length > 1;
   kidNames = names;
+  $("#note-to").innerHTML = (several ? `<option value="all">Everyone</option>` : "") + Object.entries(names).map(([k, n]) => `<option value="${esc(k)}">${esc(n)}</option>`).join("");
   $("#notes").innerHTML = d.notes.slice().reverse().map(n => {
     const read = Object.entries(n.read || {}).map(([k, t]) => `${esc(names[k] || k)} ✓`).join(", ");
-    return `<li>${esc(n.emoji)} ${esc(n.text)} <span class="muted">— ${esc(n.from)} → ${esc(n.to === "all" ? "Both" : names[n.to] || n.to)} · ${read || "not read yet"}</span></li>`;
+    return `<li>${esc(n.emoji)} ${esc(n.text)} <span class="muted">— ${esc(n.from)} → ${esc(n.to === "all" ? "Everyone" : names[n.to] || n.to)} · ${read || "not read yet"}</span></li>`;
   }).join("");
-  const wrap = $("#kids");
-  wrap.innerHTML = "";
+  const wrap = $("#kids"), touch = $("#touch");
+  wrap.innerHTML = ""; touch.innerHTML = "";
   for (const [kid, k] of Object.entries(d.kids)) {
-    const s = k.settings;
+    const s = k.settings, on = (s.alarms || []).filter((a) => a.on).length;
     const done = k.today.filter(c => c.done).length;
-    const el = document.createElement("div");
-    el.className = "card";
+    const stageName = { little: "little", kid: "kid", teen: "teen", adult: "grown-up" }[k.stage_now];
+    const el = document.createElement("section");
     el.innerHTML = `
-      <h2><span class="dot" style="background:${esc(s.color || "#999")}"></span>${esc(k.name)} <span class="muted">· today ${done}/${k.today.length}</span>
+      <h2><span class="dot" style="background:${esc(s.color || "#999")}"></span>${esc(k.name)}
         <span class="stat">🔥 ${k.stats.streak} day streak · ${k.stats.pet} · Lv ${k.stats.level}${k.stats.has_values ? ` · $${k.stats.allowance.toFixed(2)} this week` : ""}</span></h2>
-      <ul class="today">${k.today.map(c => `<li class="${c.done ? "done" : ""}">${c.done ? "✅" : "⬜️"} ${esc(c.icon)} ${esc(c.label)}${c.done_at ? ` <span class="muted">at ${esc(c.done_at)}</span>` : ""}</li>`).join("") || '<li class="muted">Nothing due today</li>'}</ul>
-      <label>Chores</label>
-      <textarea>${esc(k.text)}</textarea>
-      <div class="row">
-        <div><label>Bedtime</label><input type="time" name="bedtime" value="${esc(s.bedtime || "20:00")}"></div>
-        <div><label>OK-to-wake</label><input type="time" name="wake" value="${esc(s.wake || "07:00")}"></div>
-        <div><label>Music max volume</label><input type="number" name="max_volume" min="0" max="100" step="5" value="${esc(s.max_volume ?? 70)}"></div>
-      </div>
-      <label>⏰ Alarms</label>
-      <div class="alarm-rows"></div>
-      <button class="secondary add-alarm">＋ Add an alarm</button>
-      <div class="row">
-        <div><label>Alarm volume</label><input type="number" name="alarm_volume" min="10" max="100" step="5" value="${esc(s.alarm_volume ?? 60)}"></div>
-        <div><label>Snooze</label><select name="snooze"><option value="0">No snooze</option><option value="5">5 minutes</option><option value="10">10 minutes</option></select></div>
-      </div>
-      <div class="row">
-        <div><label>Grows with ${esc(k.name)}</label><select name="stage">
-          <option value="auto">By birthday (now: ${{ little: "little", kid: "kid", teen: "teen", adult: "grown-up" }[k.stage_now]})</option>
-          <option value="little">Little (under 6)</option><option value="kid">Kid (6 to 11)</option><option value="teen">Teen (12 to 17)</option><option value="adult">Grown-up (18+)</option></select></div>
-        <div><label>Born (month)</label><input type="month" name="birthday" value="${esc(s.birthday || "")}"></div>
-      </div>
-      <div class="muted">Little and kid: alarms need the parent PIN. Teens and grown-ups set their own on the clock.</div>
-      <div class="row">
-        <div><label>Clock</label><select name="clock"><option value="digital">Digital</option><option value="analog">Analog (hands)</option></select></div>
-        <div><label>Rewards</label><select name="rewards"><option value="stickers">Sticker chart + pet</option><option value="streak">Streaks + levels</option></select></div>
-        <div><label>Pet name</label><input name="pet_name" value="${esc(s.pet_name || "")}" placeholder="Sparkle"></div>
-      </div>
-      <div class="row">
-        <div><label>Background</label><select name="background"><option value="sky">Sky</option><option value="photo">Their photos (blurred)</option></select></div>
-        <div><label>Extra panel</label><select name="interest"><option value="">None</option><option value="nasa">NASA picture of the day</option></select></div>
-        <div><label>Leave for school</label><input type="time" name="leave" value="${esc(s.school?.leave || "")}"></div>
-      </div>
-      <label>Show on ${esc(k.name)}'s screen</label>
-      <div class="row">
-        <div><label><input type="checkbox" name="f_chores" ${s.features?.chores === false ? "" : "checked"} style="width:auto"> ✅ Chores</label></div>
-        <div><label><input type="checkbox" name="f_grocery" ${s.features?.grocery === false ? "" : "checked"} style="width:auto"> 🛒 Grocery wishes</label></div>
-      </div>
-      <label>📺 Cartoon mode <span class="muted">· ${k.cartoon_minutes_today} min watched today</span></label>
-      <div class="row">
-        <div><label><input type="checkbox" name="tv_on" ${s.cartoons?.enabled === false ? "" : "checked"} style="width:auto"> On</label>
-             <label>Minutes a day</label><input type="number" name="tv_min" min="0" max="300" step="5" value="${esc(s.cartoons?.minutes ?? 60)}"></div>
-        <div><label>From</label><input type="time" name="tv_from" value="${esc(s.cartoons?.from || "07:00")}"></div>
-        <div><label>Until</label><input type="time" name="tv_until" value="${esc(s.cartoons?.until || "19:30")}"></div>
-      </div>
-      <label>Never show these cartoons: one show title per line, as Plex spells it</label>
-      <textarea name="tv_hide" class="short" placeholder="Bob's Burgers">${esc((s.cartoons?.hide || []).join("\n"))}</textarea>
-      <label>Pack for school: one per line, <code>mon: PE clothes</code></label>
-      <textarea name="pack" class="short" placeholder="mon: PE clothes&#10;wed: Library book">${esc(Object.entries(s.school?.pack || {}).map(([d, v]) => `${d}: ${v}`).join("\n"))}</textarea>
-      <label>Quotes: one per line, <code>quote — who</code></label>
-      <textarea name="quotes" class="short">${esc(k.quotes || "")}</textarea>
-      <label>Photos of ${esc(k.name)}</label>
-      <div class="photos"></div>
-      <label class="upload">＋ Add photos<input type="file" accept="image/*" multiple hidden></label>
-      <span class="up-status muted"></span>
-      <label>Google Photos album link (shared live album of ${esc(k.name)})</label>
-      <input name="photos_album" placeholder="https://photos.app.goo.gl/…" value="${esc(s.photos_album || "")}">
-      <div class="muted album-note">${s.photos_album
-        ? (/photos\.app\.goo\.gl|photos\.google\.com\/share\//.test(s.photos_album)
-            ? `${k.album_photos} photos found in this album.`
-            : "⚠️ This isn't a shared album link, so the screen can't see it. In Google Photos make an album, choose “Automatically add photos of people”, then Share → Create link, and paste that link.")
-        : ""}</div>
-      <button class="save">Save</button><span class="saved"></span>
-      <div>
-        <button class="secondary calibrate">🎯 Calibrate touch on ${esc(k.name)}'s screen</button>
-        <button class="secondary reset-cal">Reset touch</button>
-        <div class="muted cal-msg"></div>
+      <div class="grid">
+      ${tile(kid, "alarms", "⏰", "Alarms &amp; bedtime", `${on ? `${on} alarm${on > 1 ? "s" : ""}` : "No alarms"} · bed ${time12(s.bedtime || "20:00")}`, `
+        <div class="alarm-rows"></div>
+        <button class="secondary add-alarm">＋ Add an alarm</button>
+        <p class="muted">${["teen", "adult"].includes(k.stage_now) ? `${esc(k.name)} can also change alarms on the clock.` : "On the clock, changing an alarm needs the parent PIN."}</p>
+        <div class="row">
+          <div><label>Alarm volume (%)</label><input type="number" name="alarm_volume" min="10" max="100" step="5" value="${esc(s.alarm_volume ?? 60)}"></div>
+          <div><label>Snooze</label><select name="snooze"><option value="0">No snooze</option><option value="5">5 minutes</option><option value="10">10 minutes</option></select></div>
+          <div><label>Bedtime</label><input type="time" name="bedtime" value="${esc(s.bedtime || "20:00")}"></div>
+          <div><label>OK to wake</label><input type="time" name="wake" value="${esc(s.wake || "07:00")}"></div>
+        </div>`)}
+      ${tile(kid, "chores", "✅", "Chores &amp; rewards", s.features?.chores === false ? "Off" : `${done} of ${k.today.length} done today`, `
+        <ul class="today">${k.today.map(c => `<li class="${c.done ? "done" : ""}">${c.done ? "✅" : "⬜️"} ${esc(c.icon)} ${esc(c.label)}${c.done_at ? ` <span class="muted">at ${esc(c.done_at)}</span>` : ""}</li>`).join("") || '<li class="muted">Nothing due today</li>'}</ul>
+        <label>Chores: one per line, <code>icon | chore | days | $value</code></label>
+        <textarea name="chores">${esc(k.text)}</textarea>
+        <p class="muted">Days can be <code>daily</code>, <code>weekdays</code>, <code>weekends</code> or names such as <code>Mon &amp; Fri</code>. The value is optional and counts toward the weekly allowance.</p>
+        <div class="row">
+          <div><label>Rewards</label><select name="rewards"><option value="stickers">Sticker chart + pet</option><option value="streak">Streaks + levels</option></select></div>
+          <div><label>Pet name</label><input name="pet_name" value="${esc(s.pet_name || "")}" placeholder="Sparkle"></div>
+        </div>`)}
+      ${tile(kid, "look", "🎨", "Look &amp; feel", `${s.clock === "analog" ? "Clock with hands" : "Digital clock"} · ${stageName} style`, `
+        <div class="row">
+          <div><label>Grows with ${esc(k.name)}</label><select name="stage">
+            <option value="auto">By birthday (now: ${stageName})</option>
+            <option value="little">Little (under 6)</option><option value="kid">Kid (6 to 11)</option><option value="teen">Teen (12 to 17)</option><option value="adult">Grown-up (18+)</option></select></div>
+          <div><label>Born (month)</label><input type="month" name="birthday" value="${esc(s.birthday || "")}"></div>
+          <div><label>Color</label><input type="color" name="color" value="${esc(/^#[0-9a-f]{6}$/i.test(s.color || "") ? s.color : "#b07cff")}" style="height:45px;padding:4px"></div>
+          <div><label>Clock</label><select name="clock"><option value="digital">Digital</option><option value="analog">Analog (hands)</option></select></div>
+          <div><label>Background</label><select name="background"><option value="sky">Sky</option><option value="photo">Their photos (blurred)</option></select></div>
+          <div><label>Extra panel</label><select name="interest"><option value="">None</option><option value="nasa">NASA picture of the day</option></select></div>
+        </div>
+        <label>Show on the screen</label>
+        <label class="check"><input type="checkbox" name="f_chores" ${s.features?.chores === false ? "" : "checked"}> ✅ Chores</label>
+        <label class="check"><input type="checkbox" name="f_grocery" ${s.features?.grocery === false ? "" : "checked"}> 🛒 Grocery wishes</label>
+        <label>Quotes: one per line, <code>quote — who</code></label>
+        <textarea name="quotes" class="short">${esc(k.quotes || "")}</textarea>`)}
+      ${tile(kid, "photos", "📸", "Photos", `${k.album_photos ? `${k.album_photos} from the album` : "Shown when the clock is idle"}`, `
+        <div class="photos"></div>
+        <label class="upload">＋ Add photos<input type="file" accept="image/*" multiple hidden></label>
+        <span class="up-status muted"></span>
+        <label>Google Photos album link (shared live album of ${esc(k.name)})</label>
+        <input name="photos_album" placeholder="https://photos.app.goo.gl/…" value="${esc(s.photos_album || "")}">
+        <div class="muted album-note">${s.photos_album
+          ? (/photos\.app\.goo\.gl|photos\.google\.com\/share\//.test(s.photos_album)
+              ? `${k.album_photos} photos found in this album.`
+              : "⚠️ This isn't a shared album link, so the screen can't see it. In Google Photos make an album, choose “Automatically add photos of people”, then Share → Create link, and paste that link.")
+          : ""}</div>`)}
+      ${tile(kid, "school", "🎒", "School", s.school?.leave ? `Leave at ${time12(s.school.leave)}` : "Leave time, what to pack", `
+        <div class="row"><div><label>Leave for school</label><input type="time" name="leave" value="${esc(s.school?.leave || "")}"></div></div>
+        <label>Pack for school: one per line, <code>mon: PE clothes</code></label>
+        <textarea name="pack" class="short" placeholder="mon: PE clothes&#10;wed: Library book">${esc(Object.entries(s.school?.pack || {}).map(([d, v]) => `${d}: ${v}`).join("\n"))}</textarea>`)}
+      ${tile(kid, "tv", "📺", "Cartoons &amp; music", s.cartoons?.enabled === false ? "Cartoons off" : `${k.cartoon_minutes_today} of ${s.cartoons?.minutes ?? 60} min today`, `
+        <p class="muted">These play from your own Plex server.</p>
+        <label class="check"><input type="checkbox" name="tv_on" ${s.cartoons?.enabled === false ? "" : "checked"}> Cartoons on</label>
+        <div class="row">
+          <div><label>Minutes a day</label><input type="number" name="tv_min" min="0" max="300" step="5" value="${esc(s.cartoons?.minutes ?? 60)}"></div>
+          <div><label>From</label><input type="time" name="tv_from" value="${esc(s.cartoons?.from || "07:00")}"></div>
+          <div><label>Until</label><input type="time" name="tv_until" value="${esc(s.cartoons?.until || "19:30")}"></div>
+          <div><label>Music max volume (%)</label><input type="number" name="max_volume" min="0" max="100" step="5" value="${esc(s.max_volume ?? 70)}"></div>
+        </div>
+        <label>Never show these cartoons: one show title per line, as Plex spells it</label>
+        <textarea name="tv_hide" class="short" placeholder="Bob's Burgers">${esc((s.cartoons?.hide || []).join("\n"))}</textarea>`)}
       </div>`;
-    $(".calibrate", el).addEventListener("click", async () => {
-      await post("/api/admin/calibrate", { kid });
-      $(".cal-msg", el).textContent = `Targets appear on ${k.name}'s screen within 5 seconds. Tap each one; it restarts with the fix about 2 minutes later.`;
-    });
-    $(".reset-cal", el).addEventListener("click", async () => {
+    el.querySelectorAll(".tile").forEach((t) => t.addEventListener("toggle", () => (t.open ? opened.add(t.dataset.key) : opened.delete(t.dataset.key))));
+    const cal = document.createElement("div");
+    cal.innerHTML = `<button class="secondary">🎯 Calibrate ${esc(k.name)}'s screen</button><button class="secondary">Reset touch</button>`;
+    cal.children[0].addEventListener("click", async () => { await post("/api/admin/calibrate", { kid }); toast("Tap each target on the clock"); });
+    cal.children[1].addEventListener("click", async () => {
       if (!confirm("Reset touch calibration to the default?")) return;
       await post("/api/admin/calibration/reset", { kid });
-      $(".cal-msg", el).textContent = "Reset. The screen restarts within about 2 minutes.";
+      toast("Reset. The screen restarts shortly");
     });
+    touch.appendChild(cal);
     const rows = $(".alarm-rows", el);
     for (const a of s.alarms || []) rows.appendChild(alarmRow(a));
     $(".add-alarm", el).addEventListener("click", () => rows.appendChild(alarmRow({ time: s.wake || "07:00", days: "mon,tue,wed,thu,fri", on: true })));
     $('[name="snooze"]', el).value = String(s.snooze ?? 5);
     $('[name="stage"]', el).value = s.stage || "auto";
     for (const key of ["clock", "rewards", "background", "interest"]) $(`[name="${key}"]`, el).value = s[key] || $(`[name="${key}"] option`, el).value;
-    $(".save", el).addEventListener("click", async () => {
+    el.querySelectorAll(".save").forEach((b) => b.addEventListener("click", async () => {
       const al = await post("/api/admin/alarms", { kid, alarms: [...rows.children].map((r) => r.read()) });
-      if (!al.ok) { $(".saved", el).textContent = al.error || "Couldn't save the alarms"; return; }
-      await post("/api/admin/chores", { kid, text: $("textarea", el).value });
+      if (!al.ok) return toast(al.error || "Couldn't save the alarms");
+      await post("/api/admin/chores", { kid, text: $('[name="chores"]', el).value });
       await post("/api/admin/quotes", { kid, text: $('[name="quotes"]', el).value });
       const pack = {};
       for (const line of $('[name="pack"]', el).value.split("\n")) {
@@ -257,7 +380,7 @@ async function load() {
         const d = day.trim().toLowerCase().slice(0, 3);
         if (rest.length && ["mon", "tue", "wed", "thu", "fri", "sat", "sun"].includes(d)) pack[d] = rest.join(":").trim();
       }
-      await post("/api/admin/settings", {
+      const r = await post("/api/admin/settings", {
         kid,
         bedtime: $('[name="bedtime"]', el).value,
         wake: $('[name="wake"]', el).value,
@@ -266,6 +389,7 @@ async function load() {
         snooze: Number($('[name="snooze"]', el).value),
         stage: $('[name="stage"]', el).value,
         birthday: $('[name="birthday"]', el).value,
+        color: $('[name="color"]', el).value,
         photos_album: $('[name="photos_album"]', el).value.trim(),
         clock: $('[name="clock"]', el).value,
         rewards: $('[name="rewards"]', el).value,
@@ -282,9 +406,9 @@ async function load() {
           hide: $('[name="tv_hide"]', el).value.split("\n").map(t => t.trim()).filter(Boolean),
         },
       });
-      $(".saved", el).textContent = "Saved ✓";
-      setTimeout(load, 800);
-    });
+      toast(r.ok ? "Saved ✓ On the clock within a minute" : "Couldn't save. Try again.");
+      load();
+    }));
     $("input[type=file]", el).addEventListener("change", (e) => upload(kid, [...e.target.files], el));
     wrap.appendChild(el);
     loadPhotos(kid, el);
@@ -299,7 +423,7 @@ function alarmRow(a) {
     <span class="days">${["mon", "tue", "wed", "thu", "fri", "sat", "sun"].map((d) => `<label><input type="checkbox" value="${d}" ${on(d) ? "checked" : ""}>${d[0].toUpperCase() + d[1]}</label>`).join("")}</span>
     <input class="lbl" maxlength="30" placeholder="Label (School)" value="${esc(a.label || "")}">
     <select>${[["chimes", "Chimes"], ["birds", "Birds"], ["sunrise", "Soft tune"], ["classic", "Beep"]].map(([v, t]) => `<option value="${v}" ${a.sound === v ? "selected" : ""}>${t}</option>`).join("")}</select>
-    <button class="secondary del" title="Delete">✕</button><span class="muted">No days ticked = once</span>`;
+    <button class="secondary del" title="Delete">✕</button><span class="muted">no day ticked = once</span>`;
   $(".del", r).addEventListener("click", () => r.remove());
   r.read = () => ({ id: a.id, on: $(".on", r).checked, time: $("input[type=time]", r).value, label: $(".lbl", r).value, sound: $("select", r).value,
     days: [...r.querySelectorAll(".days input:checked")].map((x) => x.value).join(",") || "once" });
@@ -389,7 +513,7 @@ $("#test").addEventListener("click", async () => {
 let kidNames = {};
 async function loadGroc(d) {
   d = d || await fetch("/api/grocery").then(r => r.json());
-  $("#groc-open").textContent = d.open ? `· ${d.open} to get` : "";
+  hint("groc", d.open ? `${d.open} to get` : "Nothing on the list");
   const who = (by) => by.map(k => k === "parent" ? "you" : kidNames[k] || k).join(", ");
   $("#groc").innerHTML = d.items.map(i => `<li class="${i.got ? "done" : ""}" style="display:flex;align-items:center;gap:10px">
       <input type="checkbox" data-got="${esc(i.id)}" ${i.got ? "checked" : ""} style="width:auto">
@@ -423,20 +547,63 @@ $("#groc-save").addEventListener("click", async () => {
 });
 load().then(() => loadGroc());
 
-// Standalone clock: version, automatic updates and the town (only answers on a standalone clock).
+/* ---------- a standalone clock: network, version, automatic updates (these only answer there) ---------- */
+async function loadNet() {
+  const s = await fetch("/api/setup/status").then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  if (!s || s.ip === undefined && s.online === undefined) return null;
+  net = s;
+  $("#net-card").hidden = false; $("#pin-forgot").hidden = false;
+  hint("net", netText().replace(/^\S+ /, ""));
+  $("#net-info").innerHTML = `<p><b>${esc(netText())}</b></p><p class="muted">This page: ${[s.local_url, s.ip ? `http://${s.ip}:8790/admin` : ""].filter(Boolean).map((u) => `<code>${esc(u)}</code>`).join(" or ")}${s.town ? `<br>Town: ${esc(s.town)}` : ""}</p>`;
+  if (last) renderNow(last);
+  return s;
+}
 async function loadClock() {
   const r = await fetch("/api/update").catch(() => null);
   if (!r || !r.ok) return;
   const u = await r.json();
-  const s = await fetch("/api/setup/status").then((r) => r.json()).catch(() => ({}));
   $("#clock-card").hidden = false;
+  hint("adv", `Version ${u.version || "?"} · PIN, touch`);
   $("#clock-info").innerHTML = [
     `Version <b>${esc(u.version || "?")}</b>${u.latest && u.latest !== u.version ? ` (newest: ${esc(u.latest)})` : ""}`,
     u.message ? `${esc(u.message)}${u.checked ? ` <span class="stat">${esc(u.checked.replace("T", " "))}</span>` : ""}` : "",
-    s.ssid ? `Wi-Fi: ${esc(s.ssid)} · ${esc(s.ip || "")}` : "",
-    s.town ? `Town: ${esc(s.town)}` : "",
   ].filter(Boolean).join("<br>");
   $("#auto-update").checked = u.auto !== false;
+}
+const netSay = (text, bad) => { $("#net-msg").textContent = text; $("#net-msg").className = bad ? "bad" : ""; };
+let ssid = "";
+$("#net-scan").addEventListener("click", async () => {
+  netSay(""); $("#net-join").hidden = true;
+  $("#nets").innerHTML = '<p class="muted">Looking… this takes a few seconds.</p>';
+  const list = await fetch("/api/setup/wifi").then((r) => r.json()).catch(() => []);
+  $("#nets").innerHTML = "";
+  if (!Array.isArray(list) || !list.length) return netSay("No networks found. Try again in a moment.", true);
+  for (const n of list) {
+    const b = document.createElement("button");
+    b.innerHTML = `<span>${esc(n.ssid)}${n.ssid === net?.ssid ? " ✓" : ""}</span><span class="muted">${n.secure ? "🔒 " : ""}${n.signal > 70 ? "strong" : n.signal > 45 ? "good" : "weak"}</span>`;
+    b.addEventListener("click", () => {
+      ssid = n.ssid; netSay("");
+      [...$("#nets").children].forEach((x) => x.classList.toggle("sel", x === b));
+      $("#net-ssid").textContent = ssid; $("#net-pw").value = "";
+      if (!n.secure) return join();
+      $("#net-join").hidden = false; $("#net-pw").focus();
+    });
+    $("#nets").appendChild(b);
+  }
+});
+$("#net-show").addEventListener("change", (e) => ($("#net-pw").type = e.target.checked ? "text" : "password"));
+$("#net-join").addEventListener("submit", (e) => { e.preventDefault(); join(); });
+async function join() {
+  const wired = net?.wired, home = net?.local_url || "the clock's new address";
+  $("#net-go").disabled = true; netSay(`Joining ${ssid}… this can take a minute.`);
+  let r = null;
+  try { r = await post("/api/setup/wifi", { ssid, password: $("#net-pw").value }); } catch {}
+  $("#net-go").disabled = false;
+  if (r?.error) return netSay(`${r.error}${wired || net?.ssid ? " Nothing else changed." : ""}`, true);
+  if (!r) return netSay(`The clock is changing networks, so this page lost it. Put this device on ${ssid} and open ${home}`, true);
+  $("#nets").innerHTML = ""; $("#net-join").hidden = true; $("#net-pw").value = "";
+  await loadNet();
+  netSay(`Connected to ${ssid} ✓${wired ? ` You can unplug the cable now. After that, open ${home}` : ""}`);
 }
 $("#auto-update").addEventListener("change", async (e) => {
   await post("/api/admin/settings", { auto_update: e.target.checked });
@@ -447,6 +614,8 @@ $("#update-now").addEventListener("click", async () => {
   $("#update-msg").textContent = r.message || "Checking…";
   setTimeout(loadClock, 15000);
 });
+loadNet();
+setInterval(refreshNow, 60 * 1000);
 loadClock();
 setInterval(() => loadGroc(), 60 * 1000);
 </script>

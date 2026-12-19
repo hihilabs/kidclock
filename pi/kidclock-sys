@@ -3,9 +3,12 @@
 # /usr/local/sbin/kidclock-sys and lets the clock's user run it (and only it) with sudo.
 #   status                 JSON: online, Wi-Fi name, address, hotspot
 #   wifi-scan              "name:signal:security" lines (cached while the hotspot is on)
-#   wifi-connect <ssid>    password on stdin; restarts the hotspot if it fails during setup
+#   wifi-connect <ssid>    password on stdin. If it fails, the Wi-Fi from before comes back
+#                          (or the hotspot, during setup)
 #   hotspot-on|hotspot-off the open "KidClock-Setup" network for setting up from a phone
-#   set-tz <Area/City>     set-hostname <name>
+#   set-tz <Area/City>
+#   set-hostname <name>    also announces it, so http://<name>.local works on the home network
+#   short-address          port 80 goes to the clock, so addresses need no :8790
 #   set-touch a b c d e f  libinput calibration matrix for the touchscreen; restarts the kiosk
 #   update-status          update-now
 set -u
@@ -52,8 +55,9 @@ case "${1:-}" in
     ip=$(ip -4 -o addr show wlan0 2>/dev/null | awk '{print $4}' | cut -d/ -f1 | head -n1)
     [ -z "$ip" ] && ip=$(ip -4 -o addr show eth0 2>/dev/null | awk '{print $4}' | cut -d/ -f1 | head -n1)
     hs=false; hotspot_on && hs=true
-    python3 -c 'import json,sys; print(json.dumps({"online": sys.argv[1]=="true", "ssid": "" if sys.argv[2]=="true" else sys.argv[3], "ip": sys.argv[4], "hotspot": sys.argv[2]=="true", "hotspot_name": sys.argv[5]}))' \
-      "$online" "$hs" "$ssid" "$ip" "$HOTSPOT"
+    wired=false; nmcli -t -f TYPE,STATE dev 2>/dev/null | grep -q '^ethernet:connected' && wired=true
+    python3 -c 'import json,sys; print(json.dumps({"online": sys.argv[1]=="true", "ssid": "" if sys.argv[2]=="true" else sys.argv[3], "ip": sys.argv[4], "hotspot": sys.argv[2]=="true", "hotspot_name": sys.argv[5], "wired": sys.argv[6]=="true"}))' \
+      "$online" "$hs" "$ssid" "$ip" "$HOTSPOT" "$wired"
     ;;
   wifi-scan)
     hotspot_on || scan
@@ -64,15 +68,20 @@ case "${1:-}" in
     IFS= read -r pw || true
     was_hotspot=false; hotspot_on && was_hotspot=true
     stop_hotspot; sleep 2
-    nmcli con delete "kidclock-wifi" >/dev/null 2>&1
+    # Join under a new name and only then drop the old one, so a typo can't strand a working clock.
+    nmcli con delete "kidclock-new" >/dev/null 2>&1
     if [ -n "$pw" ]; then
-      out=$(nmcli dev wifi connect "$ssid" password "$pw" ifname wlan0 name kidclock-wifi 2>&1)
+      out=$(nmcli -w 40 dev wifi connect "$ssid" password "$pw" ifname wlan0 name kidclock-new 2>&1)
     else
-      out=$(nmcli dev wifi connect "$ssid" ifname wlan0 name kidclock-wifi 2>&1)
+      out=$(nmcli -w 40 dev wifi connect "$ssid" ifname wlan0 name kidclock-new 2>&1)
     fi
     rc=$?
-    if [ $rc -ne 0 ]; then
+    if [ $rc -eq 0 ]; then
       nmcli con delete "kidclock-wifi" >/dev/null 2>&1
+      nmcli con modify kidclock-new connection.id kidclock-wifi
+    else
+      nmcli con delete "kidclock-new" >/dev/null 2>&1
+      nmcli -w 20 con up kidclock-wifi >/dev/null 2>&1
       $was_hotspot && start_hotspot
       echo "Couldn't join $ssid. Check the password and try again."
       logger -t kidclock "wifi connect to $ssid failed: $out"
@@ -93,6 +102,16 @@ case "${1:-}" in
     hostnamectl set-hostname "$name"
     sed -i "s/^127\.0\.1\.1.*/127.0.1.1\t$name/" /etc/hosts
     grep -q '^127\.0\.1\.1' /etc/hosts || printf '127.0.1.1\t%s\n' "$name" >> /etc/hosts
+    systemctl try-restart avahi-daemon  # it keeps announcing the old name until it restarts
+    ;;
+  short-address)
+    nft -f - <<'NFT'
+table ip kidclock_web
+delete table ip kidclock_web
+table ip kidclock_web {
+  chain pre { type nat hook prerouting priority -100; iifname != "lo" tcp dport 80 redirect to :8790; }
+}
+NFT
     ;;
   set-touch)
     shift
@@ -106,5 +125,5 @@ case "${1:-}" in
     ;;
   update-status) cat /var/lib/kidclock-update/status.json 2>/dev/null || echo '{}' ;;
   update-now) touch "$RUN/update-now"; systemctl start --no-block kidclock-update.service && echo "Checking for an update now." ;;
-  *) echo "usage: $0 status|wifi-scan|wifi-connect|hotspot-on|hotspot-off|set-tz|set-hostname|set-touch|update-status|update-now" >&2; exit 2 ;;
+  *) echo "usage: $0 status|wifi-scan|wifi-connect|hotspot-on|hotspot-off|set-tz|set-hostname|short-address|set-touch|update-status|update-now" >&2; exit 2 ;;
 esac

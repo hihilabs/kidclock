@@ -6,6 +6,12 @@
 CFG=${1:-/home/kid/kidclock/data/config.json}
 configured() { python3 -c 'import json,sys; sys.exit(0 if json.load(open(sys.argv[1])).get("setup_done") else 1)' "$CFG" 2>/dev/null; }
 connected() { nmcli -t -f TYPE,STATE dev 2>/dev/null | grep -qE '^(wifi|ethernet):connected$'; }
+# Forgot the parent PIN? Put an empty file called reset-pin on the SD card's small "bootfs" drive
+# (any computer can), and the clock asks for a new PIN on its screen. Nothing else changes.
+for f in /boot/firmware/reset-pin*; do
+  [ -e "$f" ] && configured || continue
+  d=$(dirname "$CFG"); touch "$d/pin_reset" && chown --reference="$d" "$d/pin_reset" && rm -f "$f"
+done
 configured && exit 0
 for _ in $(seq 1 60); do
   connected && exit 0

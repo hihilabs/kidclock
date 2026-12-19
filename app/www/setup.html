@@ -139,6 +139,7 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&l
 const say = (id, text, kind = "") => { $(id).textContent = text; $(id).className = "msg " + kind; };
 
 const KIOSK = ["127.0.0.1", "localhost"].includes(location.hostname);
+const PIN_ONLY = new URLSearchParams(location.search).has("pin");  // after a PIN reset from the SD card
 const WIFI_ONLY = new URLSearchParams(location.search).has("wifi");  // "Wi-Fi" button in the clock's settings
 document.body.classList.toggle("kiosk", KIOSK);
 let status = {}, pin = "", pin1 = "", ssid = "", town = null, typedTown = "", noWifi = false;
@@ -274,7 +275,8 @@ $("name-next").addEventListener("click", () => {
 /* ---------- PIN (typed twice) ---------- */
 function startPin() {
   pin = ""; pin1 = ""; drawPin();
-  $("pin-say").textContent = "Pick a PIN (4 to 8 numbers). Grown-ups use it for settings.";
+  $("pin-say").textContent = `Pick a ${PIN_ONLY ? "new " : ""}PIN (4 to 8 numbers). Grown-ups use it for settings.`;
+  $("pin-back").hidden = PIN_ONLY;
   say("pin-msg", "");
 }
 function drawPin() {
@@ -288,9 +290,13 @@ $("pad").addEventListener("click", (e) => {
   drawPin();
 });
 $("pin-back").addEventListener("click", () => show("name"));
-$("pin-next").addEventListener("click", () => {
+$("pin-next").addEventListener("click", async () => {
   if (!pin1) { pin1 = pin; pin = ""; drawPin(); $("pin-say").textContent = "Type it once more to be sure."; return; }
   if (pin !== pin1) { startPin(); return say("pin-msg", "Those didn't match. Pick it again.", "bad"); }
+  if (PIN_ONLY) {
+    try { await post("/api/setup/pin", { pin }); } catch (e) { startPin(); return say("pin-msg", e.message, "bad"); }
+    return (location.href = "/start");
+  }
   show("town");
 });
 
@@ -333,7 +339,7 @@ async function done() {
   show("done");
   await refresh();
   $("done-say").innerHTML = status.admin_url
-    ? `Grown-ups can change everything on the parent page:<br><code>${esc(status.admin_url)}</code>`
+    ? `Grown-ups can change everything on the parent page:<br><code>${esc((status.local_url || "").replace("http://", ""))}</code> or <code>${esc(status.admin_url)}</code>`
     : "Grown-ups can open the parent page once the clock is on Wi-Fi. Hold the clock for 3 seconds for settings.";
   if (KIOSK) setTimeout(() => (location.href = "/start"), 6000);
 }
@@ -345,6 +351,7 @@ async function refresh() {
 
 (async () => {
   await refresh();
+  if (PIN_ONLY && KIOSK && status.configured) return show("pin");
   if (status.configured && !WIFI_ONLY) return (location.href = KIOSK ? "/start" : "/admin");
   // The kiosk starts with Wi-Fi (so the town search works). A phone on the setup hotspot does
   // Wi-Fi last, because joining Wi-Fi ends the hotspot it's using.

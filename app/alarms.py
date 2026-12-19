@@ -77,6 +77,13 @@ def rings(alarms, start, end):
     return sorted(out)
 
 
+def next_ring(kid, now=None):
+    """When the next alarm rings ("2026-12-21T07:00"), or None."""
+    now = now or datetime.now()
+    nxt = rings(kid.get("alarms"), now, now + timedelta(days=8))
+    return nxt[0].strftime("%Y-%m-%dT%H:%M") if nxt else None
+
+
 def light(kid, now=None):
     """For the backlight: minutes until the next alarm (None if over an hour), and whether an early
     alarm already got them up, so the screen stays bright until the usual wake time."""

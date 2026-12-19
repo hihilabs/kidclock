@@ -980,6 +980,7 @@ class Handler(SimpleHTTPRequestHandler):
                     "album_photos": len(load(f"photos/{k}.json", [])),
                     "settings": v,
                     "stage_now": alarms.stage_of(v),
+                    "next_alarm": alarms.next_ring(v),
                 }
             cds = "\n".join(f"{c['date']} | {c.get('emoji', '')} | {c['label']}" + (f" | {','.join(c['kids'])}" if c.get("kids") else "")
                             for c in cfg.get("countdowns", []))
@@ -987,7 +988,8 @@ class Handler(SimpleHTTPRequestHandler):
                 kids[k]["quotes"] = "\n".join(load("quotes.json", {}).get(k, []))
                 kids[k]["stats"] = stats(k)
                 kids[k]["cartoon_minutes_today"] = cartoon_used(k) // 60
-            return self.json({"discord_set": bool(load("secrets.json", {}).get("discord_webhook")),
+            return self.json({"now": datetime.now().strftime("%Y-%m-%dT%H:%M"),
+                              "discord_set": bool(load("secrets.json", {}).get("discord_webhook")),
                               "summary_time": cfg.get("summary_time", "19:30"),
                               "kids": kids, "countdowns": cds, "calendar_ics": cfg.get("calendar_ics", ""),
                               "notes": load("notes.json", [])[-8:], "ntfy_topic": cfg.get("ntfy_topic"),
@@ -1354,6 +1356,7 @@ if __name__ == "__main__":
     if standalone.STANDALONE:
         print("standalone: this clock is its own hub", flush=True)
         threading.Thread(target=standalone.town_loop, daemon=True).start()
+        threading.Thread(target=standalone.announce, daemon=True).start()
     if HUB:
         print(f"local mode for {PI_KID}, hub {HUB}", flush=True)
         try:  # one sync before serving, so a fresh Pi has its chores from the first page load

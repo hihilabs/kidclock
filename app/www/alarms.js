@@ -195,14 +195,17 @@
       const d = await r.json();
       if (!r.ok) throw new Error(d.error);
       cfg.kid.alarms = d.alarms; store.set("cfg", cfg);
-      pick(d.alarms.find((a) => a.id === edit.id) || (edit.id ? d.alarms[0] : d.alarms.find((a) => a.time === edit.time && a.days === edit.days)));
+      pick(d.alarms.find((a) => a.id === edit.id) || d.alarms[0]);
       $("al-msg").textContent = msg;
     } catch (e) { $("al-msg").textContent = e.message || "Couldn't save. Try again."; }
     render();
   }
   $("al-save").addEventListener("click", () => {
     const n = { ...edit, on: true };
-    saveAll(edit.id ? list().map((a) => (a.id === edit.id ? n : a)) : [...list(), n]);
+    if (list().some((a) => a.id === edit.id)) return saveAll(list().map((a) => (a.id === edit.id ? n : a)));
+    // the id is made here, so a clock and its home server agree on it
+    n.id = edit.id = [...crypto.getRandomValues(new Uint8Array(4))].map((b) => b.toString(16).padStart(2, "0")).join("");
+    saveAll([...list(), n]);
   });
   $("al-delete").addEventListener("click", () => { const id = edit.id; saveAll(list().filter((a) => a.id !== id), "Deleted"); });
   $("al-close").addEventListener("click", close);

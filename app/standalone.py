@@ -26,6 +26,7 @@ HOTSPOT_IP = "10.42.0.1"  # NetworkManager's address for a shared (hotspot) conn
 EXAMPLES = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "examples", "data")
 LOCAL = ("127.0.0.1", "::1", "::ffff:127.0.0.1")
 FAILS = {"n": 0, "until": 0}
+PORT80 = {"on": False}  # does http://<name>.local work without :8790?
 
 # What a new kid starts with. The parent page and the kid's settings change the rest later.
 KID_DEFAULTS = {
@@ -130,7 +131,25 @@ def config_extra(h):
     if not STANDALONE:
         return {}
     ip = lan_ip()
-    return {"standalone": True, "admin_url": f"http://{ip}:8790/admin" if ip else None}
+    return {"standalone": True, "admin_url": f"http://{ip}:8790/admin" if ip else None, "local_url": local_url(),
+            "pin_reset": is_local(h) and os.path.exists(reset_flag())}
+
+
+def reset_flag():
+    return os.path.join(os.environ.get("KIDCLOCK_DATA", "/data"), "pin_reset")
+
+
+def local_url():
+    """http://alex-clock.local: the same clock by name, wherever the router puts it."""
+    kid = first_kid()
+    return f"http://{kid}-clock.local" + ("" if PORT80["on"] else ":8790/admin") if configured() and kid else None
+
+
+def announce():
+    """At start: make sure the clock answers to its name, with no port number to type."""
+    PORT80["on"] = sys_call("short-address")[0]
+    if local_url():
+        sys_call("set-hostname", f"{first_kid()}-clock")
 
 
 def geocode(name):
@@ -171,6 +190,9 @@ def handle_get(h, u, q):
     if not STANDALONE:
         return False
     host = (h.headers.get("Host") or "").split(":")[0]
+    # http://alex-clock.local from a phone or computer means the parent page; the kiosk always asks for a kid.
+    if u.path == "/" and not q.get("kid") and configured() and not is_local(h):
+        return redirect(h, "/admin")
     # The kiosk opens /start: the setup screen until the clock is set up, then the kid's clock.
     if u.path == "/start":
         kid = first_kid()
@@ -187,7 +209,7 @@ def handle_get(h, u, q):
         cfg = load("config.json", {})
         return send_json(h, {"configured": configured(), "kid": first_kid(), "local": is_local(h), **net,
                              "calibrated": bool(load(f"calibration/{SCREEN}.json", None)),
-                             "town": cfg.get("town", ""), "admin_url": config_extra(h).get("admin_url")})
+                             "town": cfg.get("town", ""), "admin_url": config_extra(h).get("admin_url"), "local_url": local_url()})
     if u.path == "/api/setup/wifi":
         if configured() and not is_parent(h):
             return send_json(h, {"error": "Enter the parent PIN first."}, 401)
@@ -237,6 +259,19 @@ def handle_post(h, u, data):
         with LOCK:
             save("admin_tokens.json", ([tok] + load("admin_tokens.json", []))[:20])
         return send_json(h, {"ok": True}, headers=[("Set-Cookie", f"{COOKIE}={tok}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Strict")])
+    if u.path == "/api/setup/pin":  # only on the clock's own screen, and only after the SD card reset
+        pin = str(data.get("pin", ""))
+        if not is_local(h) or not os.path.exists(reset_flag()):
+            return send_json(h, {"error": "Not allowed."}, 403)
+        if not (pin.isdigit() and 4 <= len(pin) <= 8):
+            return send_json(h, {"error": "The PIN needs 4 to 8 digits."}, 400)
+        with LOCK:
+            cfg = load("config.json", {})
+            cfg["parent_pin"] = pin
+            save("config.json", cfg)
+            save("admin_tokens.json", [])  # phones signed in with the old PIN sign in again
+            os.remove(reset_flag())
+        return send_json(h, {"ok": True})
     # Touch calibration (setup's first step, the clock's settings, or started from the parent page):
     # a hub's sync.sh applies it on a Pi; here the clock applies it to itself.
     if u.path in ("/api/setup/calibrate", "/api/calibration"):

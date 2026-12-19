@@ -348,7 +348,7 @@ function openSettings() {
   document.querySelector('[data-act="playlists"]').hidden = !!cfg.standalone && !cfg.kid.player;
   document.querySelector('[data-act="wifi"]').hidden = !cfg.standalone;  // only a standalone clock manages its own Wi-Fi
   const url = cfg.admin_url || `${location.origin}/admin`;  // on a Pi the page is local; the parent page is on the hub
-  $("admin-url").textContent = url;
+  $("admin-url").textContent = cfg.local_url ? `${cfg.local_url.replace("http://", "")} or ${url.replace("http://", "")}` : url;
   if (window.QRCode && !$("qr").childElementCount) new QRCode($("qr"), { text: url, width: 104, height: 104 });
 }
 $("gu-close").addEventListener("click", () => ($("grownups").hidden = true));
@@ -450,6 +450,7 @@ async function checkVersion() {
 async function loadConfig() {
   try { cfg = await getJSON(`/api/config?kid=${KID}`); store.set("cfg", cfg); }
   catch { cfg = store.get("cfg") || cfg; }
+  if (cfg.pin_reset) location.href = "/setup.html?pin=1";  // reset from the SD card: pick a new parent PIN
   if (cfg.kid.color) document.documentElement.style.setProperty("--kid", cfg.kid.color);
   document.documentElement.dataset.stage = stage();
   $("chores-title").textContent = grown() ? "To do" : cfg.kid.name ? `${cfg.kid.name}'s chores` : "My chores";
