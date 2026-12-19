@@ -106,6 +106,19 @@
   $("groc-type").addEventListener("click", () => { $("groc-kb").hidden = !$("groc-kb").hidden; });
   buildKeys();
 
+  // A plugged-in keyboard types into the wish list too, whenever the sheet is open.
+  document.addEventListener("keydown", (e) => {
+    if ($("groc-sheet").hidden || e.ctrlKey || e.altKey || e.metaKey) return;
+    if (e.key === "Backspace") typed = typed.slice(0, -1);
+    else if (e.key === "Enter") { if (typed.trim()) addWish(typed.trim()); typed = ""; }
+    else if (e.key === "Escape") { $("groc-sheet").hidden = true; return; }
+    else if (e.key.length === 1 && /[\p{L}\p{N} '&-]/u.test(e.key)) {
+      if (typed.length < 40) typed += typed ? e.key.toLowerCase() : e.key.toUpperCase();
+    } else return;
+    e.preventDefault();
+    renderSheet();
+  });
+
   // Chain onto extras.js's hooks instead of replacing them.
   const prevOnConfig = window.onConfig;
   window.onConfig = () => { prevOnConfig?.(); applyFeatures(); };

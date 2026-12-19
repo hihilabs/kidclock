@@ -415,6 +415,17 @@ async function checkCalRequest() {
   try { if ((await getJSON(`/api/calibrate?kid=${KID}`)).requested) startCalibration(); } catch {}
 }
 
+// A standalone clock that was set up before touch calibration existed (or skipped it) asks for the
+// four taps once, on its own screen, so touch lines up without a parent having to find the setting.
+// It stops asking as soon as a calibration is saved; "Calibrate touch" on the parent page redoes it.
+async function firstBootCalibration() {
+  if (!cfg.standalone) return;
+  try {
+    const s = await getJSON("/api/setup/status");
+    if (s.local && s.configured && s.calibrated === false && $("calib").hidden) startCalibration();
+  } catch {}
+}
+
 /* ---------- reload when a new version is deployed (sync.sh writes version.txt) ---------- */
 let version = null;
 async function checkVersion() {
@@ -445,5 +456,6 @@ async function loadConfig() {
   loadPhotos(); setInterval(loadPhotos, 60 * 60 * 1000);
   setInterval(photoCheck, 5000);
   setInterval(checkCalRequest, 5000);
+  firstBootCalibration();
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 })();

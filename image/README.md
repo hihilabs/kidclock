@@ -39,7 +39,8 @@ steps there; Wi-Fi comes last, because joining it closes KidClock-Setup.
 - **Parent page:** hold the clock for 3 seconds, enter the PIN, and scan the QR code, or open
   `http://<kid>-clock.local:8790/admin` (e.g. `http://alex-clock.local:8790/admin`). It asks for
   the parent PIN.
-- **Touch off again?** On the parent page, "Calibrate touch" starts it on the clock.
+- **Touch off again?** On the parent page, "Calibrate touch" starts it on the clock. A clock that was set up
+  before touch calibration existed asks for the four taps once, on its own, after it updates.
 - **Change Wi-Fi:** hold the clock, PIN, then 📶 Wi-Fi.
 - **Updates:** once a day the clock checks this repo's latest release. If the new version doesn't
   start within a minute it goes back to the old one and skips that version. The parent page shows
