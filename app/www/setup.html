@@ -44,6 +44,13 @@ button:disabled { opacity: .45; }
 .big { font-size: 64px; text-align: center; margin: 10px 0 0; }
 .foot { margin-top: auto; display: flex; justify-content: space-between; align-items: center; padding-top: 10px; }
 code { background: var(--card); border-radius: 8px; padding: 2px 8px; }
+.step.cal { position: fixed; inset: 0; background: #000; z-index: 5; display: flex; align-items: center; justify-content: center; text-align: center; padding: 30px; }
+.cal-msg { font-size: 28px; max-width: 640px; }
+.cal-target { position: fixed; width: 80px; height: 80px; margin: -40px 0 0 -40px; border: 5px solid var(--accent); border-radius: 50%; }
+.cal-target::before, .cal-target::after { content: ""; position: absolute; background: var(--accent); left: 50%; top: 50%; }
+.cal-target::before { width: 110px; height: 4px; margin: -2px 0 0 -55px; }
+.cal-target::after { width: 4px; height: 110px; margin: -55px 0 0 -2px; }
+.cal-hit { position: fixed; width: 20px; height: 20px; margin: -10px 0 0 -10px; border-radius: 50%; background: var(--bad); }
 /* The kiosk screen is small (800x480 on the 7" display): keep everything above the keyboard. */
 body.kiosk main { padding: 10px 16px 8px; height: 100%; }
 body.kiosk h1 { font-size: 24px; margin: 0; }
@@ -62,6 +69,13 @@ body.kiosk .kb button { height: 44px; }
 </head>
 <body>
 <main>
+  <!-- 0. Touch calibration (the kiosk only): taps count wherever they land, so it works even when touch is way off -->
+  <section class="step cal" id="s-cal" hidden>
+    <div class="cal-msg" id="cal-msg"></div>
+    <div class="cal-target" id="cal-target"></div>
+    <div class="cal-hit" id="cal-hit" hidden></div>
+  </section>
+
   <!-- 1. Wi-Fi -->
   <section class="step" id="s-wifi" hidden>
     <h1>📶 Wi-Fi</h1>
@@ -161,9 +175,36 @@ function keyboardFor(input) {
 function show(step) {
   document.querySelectorAll(".step").forEach((s) => (s.hidden = s.id !== "s-" + step));
   keyboardFor(null);
-  ({ wifi: startWifi, name: () => { keyboardFor($("name")); shift = true; drawKeys(); },
+  ({ cal: startCal, wifi: startWifi, name: () => { keyboardFor($("name")); shift = true; drawKeys(); },
      pin: startPin, town: startTown, done: () => {} })[step]?.();
 }
+
+/* ---------- touch calibration ---------- */
+const CAL = [[0.1, 0.12], [0.9, 0.12], [0.9, 0.88], [0.1, 0.88]];
+let calPts = null;
+function startCal() { calPts = []; calTarget(); }
+function calTarget() {
+  const [x, y] = CAL[calPts.length];
+  Object.assign($("cal-target").style, { left: `${x * 100}%`, top: `${y * 100}%` });
+  $("cal-target").hidden = false;
+  $("cal-msg").innerHTML = `👆 Let's make the screen line up with your finger.<br>Tap the middle of the circle (${calPts.length + 1} of 4).`;
+}
+$("s-cal").addEventListener("pointerdown", async (e) => {
+  if (!calPts) return;
+  Object.assign($("cal-hit").style, { left: `${e.clientX}px`, top: `${e.clientY}px` });
+  $("cal-hit").hidden = false;
+  calPts.push({ t: CAL[calPts.length], o: [e.clientX / innerWidth, e.clientY / innerHeight] });
+  if (calPts.length < CAL.length) return calTarget();
+  $("cal-target").hidden = true;
+  const points = calPts; calPts = null;
+  try {
+    await post("/api/setup/calibrate", { points });
+    $("cal-msg").textContent = "Saved ✓ The screen restarts in a few seconds, then setup goes on.";
+  } catch (err) {
+    $("cal-msg").textContent = "Couldn't save that. Tap anywhere to try again.";
+    $("s-cal").addEventListener("pointerdown", () => startCal(), { once: true });
+  }
+});
 
 /* ---------- Wi-Fi ---------- */
 async function startWifi() {
@@ -300,7 +341,7 @@ async function refresh() {
   if (status.configured && !WIFI_ONLY) return (location.href = KIOSK ? "/start" : "/admin");
   // The kiosk starts with Wi-Fi (so the town search works). A phone on the setup hotspot does
   // Wi-Fi last, because joining Wi-Fi ends the hotspot it's using.
-  show(WIFI_ONLY || (KIOSK && !status.online) ? "wifi" : "name");
+  show(KIOSK && !WIFI_ONLY && !status.calibrated ? "cal" : WIFI_ONLY || (KIOSK && !status.online) ? "wifi" : "name");
   // If setup is finished from a phone while the kiosk shows this page, move on to the clock.
   if (KIOSK && !WIFI_ONLY) setInterval(async () => { if ((await refresh()).configured && $("s-done").hidden) location.href = "/start"; }, 5000);
 })();

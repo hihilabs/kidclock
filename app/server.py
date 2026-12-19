@@ -321,7 +321,7 @@ def save_calibration(kid, points):
     new = [round(x, 4) for x in compose(fix, old)]
     os.makedirs(os.path.join(DATA, "calibration"), exist_ok=True)
     save(f"calibration/{kid}.json", {"matrix": new, "updated": datetime.now().isoformat(timespec="seconds")})
-    CAL_REQUESTS.pop(kid, None)
+    CAL_REQUESTS.clear() if kid.startswith("_") else CAL_REQUESTS.pop(kid, None)
     return new
 
 
@@ -1332,6 +1332,7 @@ if __name__ == "__main__":
     print(f"kidclock on :{PORT}, data={DATA}", flush=True)
     grocery.notify = notify
     standalone.load, standalone.save, standalone.LOCK = load, save, LOCK
+    standalone.save_calibration = save_calibration
     if standalone.STANDALONE:
         print("standalone: this clock is its own hub", flush=True)
         threading.Thread(target=standalone.town_loop, daemon=True).start()

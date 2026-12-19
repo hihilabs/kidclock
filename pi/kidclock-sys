@@ -6,6 +6,7 @@
 #   wifi-connect <ssid>    password on stdin; restarts the hotspot if it fails during setup
 #   hotspot-on|hotspot-off the open "KidClock-Setup" network for setting up from a phone
 #   set-tz <Area/City>     set-hostname <name>
+#   set-touch a b c d e f  libinput calibration matrix for the touchscreen; restarts the kiosk
 #   update-status          update-now
 set -u
 RUN=/run/kidclock
@@ -93,7 +94,17 @@ case "${1:-}" in
     sed -i "s/^127\.0\.1\.1.*/127.0.1.1\t$name/" /etc/hosts
     grep -q '^127\.0\.1\.1' /etc/hosts || printf '127.0.1.1\t%s\n' "$name" >> /etc/hosts
     ;;
+  set-touch)
+    shift
+    [ $# -eq 6 ] || { echo "need 6 numbers"; exit 1; }
+    for n in "$@"; do [[ "$n" =~ ^-?[0-9]+(\.[0-9]+)?([eE]-?[0-9]+)?$ ]] || { echo "bad number"; exit 1; }; done
+    echo "ACTION==\"add|change\", KERNEL==\"event*\", ENV{ID_INPUT_TOUCHSCREEN}==\"1\", ENV{LIBINPUT_CALIBRATION_MATRIX}=\"$*\"" > /etc/udev/rules.d/99-kidclock-touch.rules
+    udevadm control --reload
+    udevadm trigger --action=change --subsystem-match=input
+    (sleep 2; pkill -f '^cage -s') >/dev/null 2>&1 &   # the kiosk comes back in a few seconds with the new matrix
+    echo ok
+    ;;
   update-status) cat /var/lib/kidclock-update/status.json 2>/dev/null || echo '{}' ;;
   update-now) touch "$RUN/update-now"; systemctl start --no-block kidclock-update.service && echo "Checking for an update now." ;;
-  *) echo "usage: $0 status|wifi-scan|wifi-connect|hotspot-on|hotspot-off|set-tz|set-hostname|update-status|update-now" >&2; exit 2 ;;
+  *) echo "usage: $0 status|wifi-scan|wifi-connect|hotspot-on|hotspot-off|set-tz|set-hostname|set-touch|update-status|update-now" >&2; exit 2 ;;
 esac
