@@ -7,3 +7,5 @@ pi/hosts.txt
 pi/kid.*.env
 !pi/kid.example.env
 .env
+image/stage-kidclock/00-kidclock/files/kidclock-app.tar.gz
+dist/

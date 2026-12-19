@@ -1,0 +1,8 @@
+[Unit]
+Description=Kid clock: install a new release if there is one
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/kidclock-update

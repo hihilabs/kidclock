@@ -5,7 +5,8 @@ import glob, json, os, urllib.request
 from datetime import datetime
 env = dict(l.strip().split("=", 1) for l in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "kid.env")) if "=" in l)
 try:
-    cfg = json.load(urllib.request.urlopen(f"{env['KIDCLOCK_URL']}/api/config?kid={env['KID']}", timeout=10))["kid"]
+    kid = env.get("KID") or json.load(urllib.request.urlopen(f"{env['KIDCLOCK_URL']}/api/setup/status", timeout=10)).get("kid")
+    cfg = json.load(urllib.request.urlopen(f"{env['KIDCLOCK_URL']}/api/config?kid={kid}", timeout=10))["kid"]
 except Exception:
     cfg = {}
 m = lambda s: int(s.split(":")[0]) * 60 + int(s.split(":")[1])

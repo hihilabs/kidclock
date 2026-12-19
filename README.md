@@ -11,6 +11,13 @@ their own screen with:
 
 Parents run everything from a **parent page** in any browser on the home network.
 
+## Two ways to run it
+
+- **One clock, no server:** flash the [kid clock image](image/README.md) to the Pi's SD card and
+  set it up on the touchscreen. It runs on its own and updates itself.
+- **Several clocks and a home server** (below): one hub serves every kid's screen, with music and
+  cartoons from Plex.
+
 ## How it fits together
 
 ```

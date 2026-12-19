@@ -1,0 +1,120 @@
+#!/bin/bash
+# Keeps a standalone clock up to date from the project's GitHub releases. Runs as root from
+# kidclock-update.timer (daily) or on demand ("Update now" on the parent page).
+#
+# Each release is unpacked next to the others in ~/kidclock/releases/<version>, and
+# ~/kidclock/current points at the one in use. Switching is one symlink, so going back is too:
+# if the clock doesn't answer with the new version within a minute, the old one comes back.
+# Settings and history live in ~/kidclock/data and are never touched.
+set -u
+USER_NAME=${KIDCLOCK_USER:-kid}
+HOME_DIR=$(getent passwd "$USER_NAME" | cut -d: -f6)
+K=$HOME_DIR/kidclock
+ENVF=$K/kid.env
+REPO=$(sed -n 's/^KIDCLOCK_UPDATE_REPO=//p' "$ENVF" 2>/dev/null | tail -n1)
+REPO=${REPO:-hihilabs/kidclock}
+STATE=/var/lib/kidclock-update
+FORCE=/run/kidclock/update-now
+mkdir -p "$STATE"
+
+current=$(cat "$K/current/VERSION" 2>/dev/null || echo unknown)
+status() {  # message [latest]
+  python3 - "$STATE/status.json" "$current" "${2:-}" "$1" "$auto" <<'PY'
+import json, os, sys, datetime
+path, cur, latest, msg, auto = sys.argv[1:]
+try:
+    old = json.load(open(path))
+except Exception:
+    old = {}
+old["failed"] = os.environ.get("FAILED", old.get("failed", "") if latest == old.get("failed") else "")
+old.update(version=cur, message=msg, auto=auto == "1", checked=datetime.datetime.now().isoformat(timespec="minutes"))
+if latest:
+    old["latest"] = latest
+json.dump(old, open(path + ".tmp", "w"))
+os.replace(path + ".tmp", path)
+PY
+  logger -t kidclock-update "$1"
+  echo "$1"
+}
+
+forced=false; [ -e "$FORCE" ] && forced=true
+auto=$(python3 -c 'import json,sys; print(0 if json.load(open(sys.argv[1])).get("auto_update") is False else 1)' "$K/data/config.json" 2>/dev/null || echo 1)
+if [ "$auto" = 0 ] && [ ! -e "$FORCE" ]; then
+  status "Automatic updates are off."
+  exit 0
+fi
+rm -f "$FORCE"
+
+tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+API=${KIDCLOCK_UPDATE_API:-https://api.github.com}  # overridable for testing
+if ! curl -fsSL -m 30 -H "Accept: application/vnd.github+json" "$API/repos/$REPO/releases/latest" -o "$tmp/rel.json"; then
+  status "Couldn't reach GitHub to check for updates."
+  exit 1
+fi
+read -r tag url sumurl < <(python3 - "$tmp/rel.json" <<'PY'
+import json, sys
+r = json.load(open(sys.argv[1]))
+assets = {a["name"]: a["browser_download_url"] for a in r.get("assets", [])}
+tag = r.get("tag_name", "")
+name = f"kidclock-app-{tag}.tar.gz"
+print(tag or "-", assets.get(name, "-"), assets.get(name + ".sha256", "-"))
+PY
+)
+if [ "$tag" = "-" ] || [ "$url" = "-" ] || [ "$sumurl" = "-" ]; then
+  status "The latest release has no clock bundle yet."
+  exit 0
+fi
+if [ "$tag" = "$current" ]; then
+  status "Up to date." "$tag"
+  exit 0
+fi
+failed=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("failed", ""))' "$STATE/status.json" 2>/dev/null)
+if [ "$tag" = "$failed" ] && ! $forced; then
+  status "Skipped $tag: it didn't start last time. \"Check for an update now\" tries it again." "$tag"
+  exit 0
+fi
+case "$tag" in *[!A-Za-z0-9._-]*) status "Odd release name, skipped." "$tag"; exit 1 ;; esac
+
+curl -fsSL -m 300 "$url" -o "$tmp/app.tar.gz" && curl -fsSL -m 30 "$sumurl" -o "$tmp/app.sha256" || {
+  status "Download of $tag failed; will try again later." "$tag"; exit 1; }
+want=$(awk '{print $1}' "$tmp/app.sha256")
+have=$(sha256sum "$tmp/app.tar.gz" | awk '{print $1}')
+[ -n "$want" ] && [ "$want" = "$have" ] || { status "Download of $tag was damaged; skipped." "$tag"; exit 1; }
+
+new=$K/releases/$tag
+rm -rf "$new.part"; mkdir -p "$new.part"
+tar -xzf "$tmp/app.tar.gz" -C "$new.part" --no-same-owner || { status "Couldn't unpack $tag." "$tag"; exit 1; }
+[ -f "$new.part/app/server.py" ] && python3 -m py_compile "$new.part/app/server.py" "$new.part/app/standalone.py" \
+  || { rm -rf "$new.part"; status "$tag looks broken; skipped." "$tag"; exit 1; }
+find "$new.part" -name __pycache__ -prune -exec rm -rf {} +
+rm -rf "$new"; mv "$new.part" "$new"
+chown -R "$USER_NAME:" "$new"
+
+prev=$(readlink "$K/current")
+switch() { ln -sfn "$1" "$K/current.new" && mv -T "$K/current.new" "$K/current"; chown -h "$USER_NAME:" "$K/current"; }
+install -m 755 "$new/pi/kidclock-sys" /usr/local/sbin/kidclock-sys.new && mv /usr/local/sbin/kidclock-sys.new /usr/local/sbin/kidclock-sys
+install -m 755 "$new/pi/kidclock-update" /usr/local/sbin/kidclock-update.new && mv /usr/local/sbin/kidclock-update.new /usr/local/sbin/kidclock-update
+switch "releases/$tag"
+systemctl restart kidclock-server
+
+for _ in $(seq 1 30); do
+  v=$(curl -s -m 3 http://127.0.0.1:8790/version.txt)
+  [ "$v" = "$tag" ] && break
+  sleep 2
+done
+if [ "$v" != "$tag" ]; then
+  switch "$prev"
+  install -m 755 "$K/current/pi/kidclock-sys" /usr/local/sbin/kidclock-sys
+  install -m 755 "$K/current/pi/kidclock-update" /usr/local/sbin/kidclock-update
+  systemctl restart kidclock-server
+  rm -rf "$new"
+  FAILED=$tag status "$tag didn't start, so the clock went back to $current." "$tag"
+  exit 1
+fi
+
+# Keep the one in use and the one before it.
+for d in "$K"/releases/*; do
+  case "$(basename "$d")" in "$tag"|"$(basename "$prev")") ;; *) rm -rf "$d" ;; esac
+done
+old=$current; current=$tag
+status "Updated from $old to $tag." "$tag"

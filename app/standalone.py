@@ -1,0 +1,311 @@
+"""Standalone mode: the clock is its own hub, with no home server.
+
+Turned on by KIDCLOCK_STANDALONE=1 (the kidclock Pi image sets it). It adds:
+  - first boot setup (/setup.html): Wi-Fi, town, kid's name and parent PIN
+  - a PIN on the parent page, since anyone on the home network can reach the clock
+  - a captive page for the "KidClock-Setup" hotspot, so a phone opens setup by itself
+  - update status and "update now" for the parent page
+Things that need root (Wi-Fi, time zone, hostname, updates) go through the small helper
+pi/kidclock-sys, which the image lets the clock's user run with sudo.
+"""
+import json
+import os
+import re
+import secrets
+import socket
+import subprocess
+import time
+import urllib.parse
+import urllib.request
+
+STANDALONE = os.environ.get("KIDCLOCK_STANDALONE") == "1"
+SYS = os.environ.get("KIDCLOCK_SYS", "/usr/local/sbin/kidclock-sys")
+COOKIE = "kc_admin"
+HOTSPOT_IP = "10.42.0.1"  # NetworkManager's address for a shared (hotspot) connection
+EXAMPLES = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "examples", "data")
+LOCAL = ("127.0.0.1", "::1", "::ffff:127.0.0.1")
+FAILS = {"n": 0, "until": 0}
+
+# What a new kid starts with. The parent page and the kid's settings change the rest later.
+KID_DEFAULTS = {
+    "color": "#b07cff", "player": "", "bedtime": "20:00", "wake": "07:00", "max_volume": 70,
+    "photos_album": "", "clock": "digital", "rewards": "stickers", "pet_name": "", "background": "sky",
+    "interest": "", "school": {"leave": "", "days": "weekdays", "pack": {}},
+    "cartoons": {"enabled": False, "minutes": 60, "from": "07:00", "until": "19:30", "hide": []},
+    "features": {"chores": True, "grocery": True},
+}
+COLORS = ["#b07cff", "#2ec4b6", "#ff8a5b", "#4f9dff", "#ff5fa2", "#7bd389"]
+
+# Filled in by server.py, so this module needs nothing from it at import time.
+load = save = None
+LOCK = None
+
+
+def configured():
+    return bool(load("config.json", {}).get("setup_done"))
+
+
+def sys_call(*args, stdin=None, timeout=60):
+    """Run the root helper. Returns (ok, output)."""
+    cmd = [SYS, *args] if os.geteuid() == 0 or not SYS.startswith("/usr/") else ["sudo", "-n", SYS, *args]
+    try:
+        r = subprocess.run(cmd, input=stdin, capture_output=True, text=True, timeout=timeout)
+        return r.returncode == 0, (r.stdout or r.stderr).strip()
+    except Exception as e:
+        return False, str(e)
+
+
+def lan_ip():
+    """This clock's address on the home network, for the parent page QR code."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("192.0.2.1", 9))  # no packet is sent; this just picks the outgoing interface
+            return s.getsockname()[0]
+    except OSError:
+        return None
+
+
+def slug(name):
+    s = re.sub(r"[^a-z0-9]+", "", name.lower())[:20]
+    return s or "kid"
+
+
+def first_kid():
+    kids = load("config.json", {}).get("kids", {})
+    return next(iter(kids), None)
+
+
+def is_local(h):
+    return h.client_address[0] in LOCAL
+
+
+def cookie(h):
+    for part in (h.headers.get("Cookie") or "").split(";"):
+        k, _, v = part.strip().partition("=")
+        if k == COOKIE:
+            return v
+    return None
+
+
+def is_parent(h):
+    """The kiosk itself (it asks for the PIN on screen), or a browser that has entered the PIN."""
+    if not STANDALONE or is_local(h):
+        return True
+    tok = cookie(h)
+    return bool(tok) and tok in load("admin_tokens.json", [])
+
+
+def needs_pin(path):
+    """Parent-only paths. /api/sync is how a hub shares everything with its Pis; a standalone clock has none."""
+    if path == "/api/admin/login":
+        return False
+    return path == "/api/admin" or path.startswith(("/api/admin/", "/api/update", "/api/sync"))
+
+
+def send_json(h, obj, code=200, headers=()):
+    body = json.dumps(obj, ensure_ascii=False).encode()
+    h.send_response(code)
+    h.send_header("Content-Type", "application/json; charset=utf-8")
+    h.send_header("Content-Length", str(len(body)))
+    for k, v in headers:
+        h.send_header(k, v)
+    h.end_headers()
+    h.wfile.write(body)
+    return True
+
+
+def redirect(h, url):
+    h.send_response(302)
+    h.send_header("Location", url)
+    h.send_header("Content-Length", "0")
+    h.end_headers()
+    return True
+
+
+def config_extra(h):
+    """Extra fields for /api/config on a standalone clock."""
+    if not STANDALONE:
+        return {}
+    ip = lan_ip()
+    return {"standalone": True, "admin_url": f"http://{ip}:8790/admin" if ip else None}
+
+
+def geocode(name):
+    url = "https://geocoding-api.open-meteo.com/v1/search?" + urllib.parse.urlencode({"name": name, "count": 6, "language": "en"})
+    d = json.load(urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "kidclock/1"}), timeout=10))
+    return [{"name": r["name"], "where": ", ".join(x for x in (r.get("admin1"), r.get("country")) if x),
+             "lat": r["latitude"], "lon": r["longitude"], "tz": r.get("timezone", "")} for r in d.get("results", [])]
+
+
+def town_loop():
+    """A town typed while the clock was offline is looked up once it's online (first match)."""
+    while True:
+        time.sleep(60)
+        cfg = load("config.json", {})
+        q = cfg.get("town_query")
+        if not q:
+            continue
+        try:
+            found = geocode(q)
+        except Exception:
+            continue
+        with LOCK:
+            cfg = load("config.json", {})
+            cfg.pop("town_query", None)
+            if found:
+                t = found[0]
+                cfg.update(lat=t["lat"], lon=t["lon"], town=", ".join(x for x in (t["name"], t["where"]) if x))
+                if t["tz"] and not cfg.get("timezone"):
+                    cfg["timezone"] = t["tz"]
+            save("config.json", cfg)
+        if found and found[0]["tz"] and cfg.get("timezone") == found[0]["tz"] and sys_call("set-tz", found[0]["tz"])[0]:
+            time.tzset()
+        print(f"town {q!r}: {'found ' + cfg.get('town', '') if found else 'not found'}", flush=True)
+
+
+def handle_get(h, u, q):
+    """Returns True if this module answered the request."""
+    if not STANDALONE:
+        return False
+    host = (h.headers.get("Host") or "").split(":")[0]
+    # The kiosk opens /start: the setup screen until the clock is set up, then the kid's clock.
+    if u.path == "/start":
+        kid = first_kid()
+        return redirect(h, f"/?kid={kid}" if configured() and kid else "/setup.html")
+    # Hotspot captive page: a phone joining "KidClock-Setup" asks some other site whether it is
+    # online; every name resolves to this clock, so send it to setup and the phone shows it.
+    if not configured() and host and host not in ("127.0.0.1", "localhost", HOTSPOT_IP) and not re.match(r"^[\d.]+$", host) and not host.endswith(".local"):
+        return redirect(h, f"http://{HOTSPOT_IP}:8790/setup.html")
+    if u.path == "/api/setup/status":
+        if configured() and not is_parent(h):
+            return send_json(h, {"configured": True})
+        ok, out = sys_call("status")
+        net = json.loads(out) if ok and out.startswith("{") else {}
+        cfg = load("config.json", {})
+        return send_json(h, {"configured": configured(), "kid": first_kid(), "local": is_local(h), **net,
+                             "town": cfg.get("town", ""), "admin_url": config_extra(h).get("admin_url")})
+    if u.path == "/api/setup/wifi":
+        if configured() and not is_parent(h):
+            return send_json(h, {"error": "Enter the parent PIN first."}, 401)
+        ok, out = sys_call("wifi-scan", timeout=30)
+        nets = []
+        for line in out.splitlines() if ok else []:
+            ssid, _, rest = line.rpartition(":")  # "name:signal:security", name may contain ":"
+            ssid, _, signal = ssid.rpartition(":")
+            ssid = ssid.replace("\\:", ":")
+            if ssid and ssid not in [n["ssid"] for n in nets]:
+                nets.append({"ssid": ssid, "signal": int(signal or 0), "secure": bool(rest and rest != "--")})
+        return send_json(h, sorted(nets, key=lambda n: -n["signal"]))
+    if u.path == "/api/setup/town":
+        name = q.get("q", "").strip()
+        if len(name) < 2:
+            return send_json(h, [])
+        try:
+            return send_json(h, geocode(name))
+        except Exception:
+            return send_json(h, {"error": "Couldn't look up towns. Is the Wi-Fi connected?"}, 502)
+    if u.path == "/api/update":
+        if not is_parent(h):
+            return send_json(h, {"error": "pin"}, 401)
+        ok, out = sys_call("update-status")
+        return send_json(h, json.loads(out) if ok and out.startswith("{") else {"error": out or "unknown"})
+    if needs_pin(u.path) and not is_parent(h):
+        return send_json(h, {"error": "pin"}, 401)
+    return False
+
+
+def handle_post(h, u, data):
+    if not STANDALONE:
+        return False
+    if u.path == "/api/pin" and not is_local(h):  # the on-screen PIN pad; browsers use /api/admin/login
+        return send_json(h, {"ok": False}, 403)
+    if u.path == "/api/admin/login":
+        now = time.time()
+        if now < FAILS["until"]:
+            return send_json(h, {"error": "Too many tries. Wait a minute."}, 429)
+        if str(data.get("pin", "")) != str(load("config.json", {}).get("parent_pin", "")) or not configured():
+            FAILS["n"] += 1
+            if FAILS["n"] >= 5:
+                FAILS.update(n=0, until=now + 60)
+            return send_json(h, {"error": "That PIN isn't right."}, 403)
+        FAILS["n"] = 0
+        tok = secrets.token_urlsafe(24)
+        with LOCK:
+            save("admin_tokens.json", ([tok] + load("admin_tokens.json", []))[:20])
+        return send_json(h, {"ok": True}, headers=[("Set-Cookie", f"{COOKIE}={tok}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Strict")])
+    if u.path.startswith("/api/setup/"):
+        # Before setup anyone on the hotspot or home network may set the clock up; after that, only a parent.
+        if configured() and not is_parent(h):
+            return send_json(h, {"error": "Enter the parent PIN first."}, 401)
+        if u.path == "/api/setup/wifi":
+            ssid, pw = str(data.get("ssid", ""))[:64], str(data.get("password", ""))[:64]
+            if not ssid:
+                return send_json(h, {"error": "Pick a network."}, 400)
+            ok, out = sys_call("wifi-connect", ssid, stdin=pw + "\n", timeout=60)
+            return send_json(h, {"ok": True} if ok else {"error": out or "Couldn't connect. Check the password."}, 200 if ok else 400)
+        if u.path == "/api/setup/finish":
+            return finish(h, data)
+    if needs_pin(u.path) and not is_parent(h):
+        return send_json(h, {"error": "pin"}, 401)
+    if u.path == "/api/admin/settings" and "auto_update" in data and "kid" not in data:
+        with LOCK:
+            cfg = load("config.json", {})
+            cfg["auto_update"] = bool(data["auto_update"])
+            save("config.json", cfg)
+        return send_json(h, {"ok": True})
+    if u.path == "/api/update/now":
+        ok, out = sys_call("update-now")
+        return send_json(h, {"ok": ok, "message": out})
+    return False
+
+
+def starter(name, kid):
+    """The first example kid's chores or quotes, as a starting point for a new kid."""
+    try:
+        with open(os.path.join(EXAMPLES, name)) as f:
+            return next(iter(json.load(f).values()), [])
+    except Exception:
+        return []
+
+
+def finish(h, data):
+    name = str(data.get("name", "")).strip()[:24]
+    pin = str(data.get("pin", "")).strip()
+    town = data.get("town") or {}
+    tz = str(data.get("tz") or town.get("tz") or "")
+    if not name:
+        return send_json(h, {"error": "Type the kid's name."}, 400)
+    if not (pin.isdigit() and 4 <= len(pin) <= 8):
+        return send_json(h, {"error": "The PIN needs 4 to 8 digits."}, 400)
+    with LOCK:
+        cfg = load("config.json", {})
+        kids = cfg.get("kids") or {}
+        key = next(iter(kids), None)
+        if key:  # setting up again keeps the kid's settings, chores and history
+            kids[key]["name"] = name
+        else:
+            key = slug(name)
+            kids = {key: {**KID_DEFAULTS, "color": COLORS[sum(map(ord, key)) % len(COLORS)], "name": name}}
+            for f in ("chores.json", "quotes.json"):
+                d = load(f, {})
+                d.setdefault(key, starter(f, key))
+                save(f, d)
+        cfg.update(kids=kids, parent_pin=pin, setup_done=True)
+        if town.get("lat") is not None:
+            cfg.update(lat=float(town["lat"]), lon=float(town["lon"]),
+                       town=", ".join(x for x in (town.get("name"), town.get("where")) if x))
+        elif str(data.get("town_query", "")).strip():
+            cfg["town_query"] = str(data["town_query"]).strip()[:60]  # looked up once the clock is online
+        if tz:
+            cfg["timezone"] = tz
+        cfg.setdefault("ntfy_server", "https://ntfy.sh")
+        cfg.setdefault("ntfy_topic", "")
+        save("config.json", cfg)
+        if load("secrets.json", None) is None:
+            save("secrets.json", {})
+    if tz and sys_call("set-tz", tz)[0]:
+        time.tzset()  # this process picks up the new /etc/localtime
+    sys_call("set-hostname", f"{key}-clock")
+    if is_local(h):  # from a phone, joining Wi-Fi ends the hotspot (the phone is still using it now)
+        sys_call("hotspot-off")
+    return send_json(h, {"ok": True, "kid": key})

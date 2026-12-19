@@ -1,0 +1,14 @@
+cage
+chromium
+wlr-randr
+fonts-noto-color-emoji
+grim
+pipewire
+pipewire-alsa
+wireplumber
+bluez
+curl
+iw
+nftables
+python3
+fake-hwclock

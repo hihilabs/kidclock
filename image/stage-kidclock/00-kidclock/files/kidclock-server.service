@@ -1,0 +1,15 @@
+[Unit]
+Description=Kid clock (standalone: this Pi is its own server)
+After=network.target
+
+[Service]
+User=kid
+WorkingDirectory=/home/kid/kidclock
+EnvironmentFile=/home/kid/kidclock/kid.env
+Environment=KIDCLOCK_DATA=/home/kid/kidclock/data PORT=8790 PYTHONUNBUFFERED=1
+ExecStart=/usr/bin/python3 /home/kid/kidclock/app/server.py
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

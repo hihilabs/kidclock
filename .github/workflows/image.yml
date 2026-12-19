@@ -1,0 +1,75 @@
+# Builds the standalone kid clock: the app bundle the clocks update from, and the SD card image.
+#   - Pull requests that touch the clock: build both, keep them as a workflow artifact (to test-flash).
+#   - A tag like v0.1.0: build both and publish them as a GitHub release. Clocks running the image
+#     check the latest release once a day and update themselves.
+name: Kid clock image
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths: ["app/**", "pi/**", "image/**", "examples/**", ".github/workflows/image.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm   # free for public repos; builds arm64 without emulation
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pick the version
+        id: v
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = tag ]; then v="${GITHUB_REF_NAME}"; else v="dev-$(git rev-parse --short HEAD)"; fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
+      - name: Bundle the clock app
+        run: |
+          image/bundle.sh "${{ steps.v.outputs.version }}" dist
+          cp "dist/kidclock-app-${{ steps.v.outputs.version }}.tar.gz" image/stage-kidclock/00-kidclock/files/kidclock-app.tar.gz
+
+      - name: Build the SD card image
+        id: build
+        uses: usimd/pi-gen-action@v2
+        with:
+          image-name: kidclock-${{ steps.v.outputs.version }}
+          release: trixie
+          pi-gen-version: arm64
+          stage-list: stage0 stage1 stage2 ./image/stage-kidclock
+          username: kid
+          password: ""                       # locked: the clock logs itself in on the screen only
+          disable-first-boot-user-rename: 1
+          hostname: kidclock
+          wpa-country: US
+          locale: en_US.UTF-8
+          keyboard-keymap: us
+          keyboard-layout: English (US)
+          timezone: America/Los_Angeles      # setup changes it to the town's time zone
+          enable-ssh: 0
+          compression: xz
+          compression-level: 6
+          increase-runner-disk-size: false
+
+      - name: Collect
+        run: |
+          cp "${{ steps.build.outputs.image-path }}" dist/
+          ls -la dist
+
+      - uses: actions/upload-artifact@v4
+        if: github.ref_type != 'tag'
+        with:
+          name: kidclock-${{ steps.v.outputs.version }}
+          path: dist/
+          retention-days: 14
+
+      - name: Publish the release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1 || gh release create "${GITHUB_REF_NAME}" --title "Kid clock ${GITHUB_REF_NAME}" --generate-notes
+          gh release upload "${GITHUB_REF_NAME}" dist/* --clobber
