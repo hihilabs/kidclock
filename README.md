@@ -1,0 +1,156 @@
+# kidclock
+
+A bedside touchscreen clock for kids, built on a Raspberry Pi with a touchscreen. Each kid gets
+their own screen with:
+
+- a big clock (digital or analog), weather, and "what to wear" for today
+- morning chores they tap off, with stickers or streaks, and a note to parents when they're done
+- a grocery wish list they can add to from the screen
+- countdowns, quotes, and a photo frame when nobody's touched it for a few minutes
+- optional: music and cartoons from your own Plex server, and updates to a Discord channel or ntfy
+
+Parents run everything from a **parent page** in any browser on the home network.
+
+## How it fits together
+
+```
+ home server ("the hub")                     each kid's Raspberry Pi
+ ┌───────────────────────────┐               ┌──────────────────────────────┐
+ │ docker: kidclock :8790    │  ◄── Wi-Fi ── │ Chromium full screen showing │
+ │  app/   the code          │               │ http://<hub>:8790/?kid=alex  │
+ │  data/  your settings     │               └──────────────────────────────┘
+ └───────────────────────────┘
+   parent page: http://<hub>:8790/admin
+```
+
+The hub can be any always-on computer that runs Docker (a NAS, an old laptop, a mini PC).
+Nothing leaves your house unless you turn on ntfy or Discord.
+
+## What you need
+
+- A hub computer with Docker and Docker Compose.
+- Per kid: a Raspberry Pi (a Pi 4 or 5 works well) with the official 7" touchscreen or similar,
+  running Raspberry Pi OS (64-bit). Optional: a speaker for music.
+- Optional: a Plex server for music and cartoons.
+
+## 1. Set up the hub
+
+```sh
+git clone <this repo> kidclock
+cd kidclock
+./setup.sh                 # copies examples/data/* into data/ (your settings, never committed)
+```
+
+Then edit:
+
+- `data/config.json`
+  - `kids`: one entry per kid. The key (`alex`, `sam`) is what goes in the screen's address;
+    `name` is what the screen shows. Rename, add or remove kids here.
+  - `lat` / `lon`: your location, for the weather (in Google Maps, right-click your house to copy them).
+  - `parent_pin`: the PIN for the settings on each kid's screen. **Change it from 1234.**
+- `.env`: set `TZ` to your time zone, e.g. `TZ=America/Chicago`.
+
+Start it:
+
+```sh
+docker compose up -d
+```
+
+Open `http://<hub-address>:8790/admin` for the parent page, and `http://<hub-address>:8790/?kid=alex`
+to see a kid's screen in your own browser before any Pi is involved.
+
+> The parent page has no password, so keep port 8790 on your home network only. Don't forward it
+> through your router. Use Tailscale or a VPN if you want it from outside the house.
+
+## 2. Set up each Pi
+
+The Pi boots straight into the clock: no desktop, Chromium full screen. You set it up from the hub
+over SSH.
+
+1. Flash Raspberry Pi OS (64-bit) with Raspberry Pi Imager. In its settings, turn on SSH, set a
+   user (e.g. `pi`) and your Wi-Fi.
+2. On the hub, make an SSH key for kidclock (once) and copy it to the Pi:
+   ```sh
+   sudo ssh-keygen -t ed25519 -N "" -f /root/.ssh/kidclock
+   sudo ssh-copy-id -i /root/.ssh/kidclock.pub pi@<pi-address>
+   ```
+   The Pi user also needs passwordless `sudo`, which Raspberry Pi OS gives the first user by default.
+3. Make the Pi's settings file from the example:
+   ```sh
+   cp pi/kid.example.env pi/kid.alex.env
+   ```
+   Set `KID=alex` and `KIDCLOCK_URL=http://<hub-address>:8790`.
+4. Install, then restart the Pi:
+   ```sh
+   sudo pi/install.sh alex <pi-address> pi
+   ```
+
+`install.sh` adds the Pi to `pi/hosts.txt`. To undo everything on a Pi, run `~/kidclock/rollback.sh` on it.
+
+**On the kid's screen:** hold the clock for 3 seconds, then enter the parent PIN, for bedtime, wake
+time, volume, today's chores, a test notification, touch calibration and a QR code for the parent page.
+
+## 3. Keep Pis up to date (optional)
+
+`sync.sh` pushes changes in `app/` and `pi/` to every Pi in `pi/hosts.txt`, restarts the container
+when the server changes, and makes the screens reload. Run it from root's cron on the hub every 2 minutes:
+
+```
+*/2 * * * * /path/to/kidclock/sync.sh >> /var/log/kidclock-sync.log 2>&1
+```
+
+If your checkout has a git remote called `origin`, it also pulls from it first, so pushing to
+your own fork deploys by itself. Settings it reads from the environment:
+
+| Variable | Default | What |
+|---|---|---|
+| `KIDCLOCK_SSH_KEY` | `/root/.ssh/kidclock` | Key used to reach the Pis |
+| `KIDCLOCK_CONTAINER` | `kidclock` | Container to restart when `app/server.py` changes |
+| `KIDCLOCK_COMMIT_DATA` | `0` | `1` commits parent-page edits to git. Only do this with a **private** repo. |
+
+**Local mode:** set `KIDCLOCK_LOCAL=1` in a kid's `pi/kid.<kid>.env` (needs `sync.sh`) and the Pi
+runs its own copy of the server, so its clock keeps working when the hub is off. Check-offs sync
+back when the hub returns.
+
+## Optional extras
+
+**Notifications.** On the parent page, paste a Discord channel webhook (channel settings →
+Integrations → Webhooks → New Webhook → Copy Webhook URL), and/or set an
+[ntfy](https://ntfy.sh) topic in `data/config.json` (`ntfy_topic`; pick something long and random,
+since anyone who knows a public ntfy topic can read it). You get a note when chores are done and an
+evening summary.
+
+**Photos.** Upload photos per kid on the parent page, or paste a shared Google Photos album link.
+
+**Music (Plex + Plexamp).** Fill in `data/secrets.json`:
+
+| Key | What |
+|---|---|
+| `plex_url` | How the hub reaches Plex, e.g. `http://192.168.1.50:32400` |
+| `plex_public_host` | Plex's address as the Pis see it (LAN or Tailscale IP) |
+| `plex_token` | Your Plex token ([how to find it](https://support.plex.tv/articles/204059436-finding-an-authentication-token-x-plex-token/)) |
+| `plex_machine_id` | Your server's machine identifier (`http://<plex>:32400/identity`) |
+
+Install Plexamp headless on each Pi (it needs **Node 20**; Node 22 fails with "Module did not
+self-register") and set the kid's `player` to `http://<pi-address>:32500` in `data/config.json`.
+Playlists you share with a kid's Plex Home profile show up behind the 🎵 button.
+
+**Cartoons.** With Plex set up, the 📺 button plays shows tagged Animation that the kid's Plex profile
+can see. Turn it on per kid on the parent page, with allowed hours and minutes per day.
+
+**Bluetooth speakers.** Pair them from the kid's screen settings.
+
+## Files
+
+| Path | What |
+|---|---|
+| `app/server.py` | The server (Python standard library only): screens, parent page, chores, Plex relay |
+| `app/www/` | Kid screen (`index.html`, `app.js`, `style.css`) and parent page (`admin.html`) |
+| `examples/data/` | Starting settings that `setup.sh` copies into `data/` |
+| `data/` | Your family's settings, photos and state. Ignored by git; back it up. |
+| `pi/` | What runs on each Pi, and `install.sh` / `rollback.sh` |
+| `sync.sh` | Optional cron job that keeps the Pis up to date |
+
+## License
+
+MIT. See `LICENSE`. Use it, change it, share it with your friends.

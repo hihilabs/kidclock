@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kid Clock Admin</title>
+<style>
+:root { --bg: #f7f6fb; --card: #fff; --text: #1d1a2b; --muted: #6b6683; --line: #e4e1ee; --accent: #6d4aff; --ok: #1f9d55; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #12101c; --card: #1f1b2e; --text: #f3f0ff; --muted: #a49cc2; --line: #2f2a45; --accent: #b07cff; --ok: #3ddc84; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.45 system-ui, sans-serif; }
+main { max-width: 760px; margin: 0 auto; padding: 16px; }
+h1 { font-size: 22px; margin: 8px 0 16px; }
+h2 { font-size: 19px; margin: 0 0 12px; display: flex; align-items: center; gap: 8px; }
+.dot { width: 14px; height: 14px; border-radius: 50%; display: inline-block; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin-bottom: 16px; }
+label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
+textarea, input { width: 100%; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px; }
+textarea { min-height: 170px; font-family: ui-monospace, monospace; font-size: 15px; }
+.row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+button { font: inherit; font-weight: 600; background: var(--accent); color: #fff; border: 0; border-radius: 10px; padding: 10px 16px; margin-top: 12px; }
+button.secondary { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
+.today { list-style: none; padding: 0; margin: 0 0 6px; }
+.today li { padding: 4px 0; }
+.today .done { color: var(--ok); }
+.muted { color: var(--muted); font-size: 14px; }
+code { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; word-break: break-all; }
+.saved { color: var(--ok); font-size: 14px; margin-left: 10px; }
+.photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 8px; }
+.thumb { position: relative; aspect-ratio: 1; border-radius: 10px; overflow: hidden; background: var(--bg); }
+.thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.thumb button { position: absolute; top: 4px; right: 4px; margin: 0; padding: 0; width: 28px; height: 28px; border-radius: 50%; background: rgb(0 0 0 / .6); font-size: 14px; }
+select { width: 100%; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px; }
+textarea.short { min-height: 90px; }
+.notes { list-style: none; padding: 0; margin: 10px 0 0; }
+.notes li { padding: 6px 0; border-top: 1px solid var(--line); font-size: 15px; }
+.stat { font-size: 14px; color: var(--muted); font-weight: 400; }
+label.upload { display: inline-block; margin: 10px 10px 0 0; padding: 10px 16px; border: 1px dashed var(--accent); border-radius: 10px; color: var(--accent); font-size: 15px; font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Kid Clock</h1>
+  <div class="card">
+    <h2>💌 Send a note</h2>
+    <p class="muted">Pops up on their screen until they tap “Got it”, then you get a notification that they read it.</p>
+    <div class="row">
+      <div><label>To</label><select id="note-to"></select></div>
+      <div><label>From</label><input id="note-from" value="Mom"></div>
+      <div><label>Emoji</label><select id="note-emoji"><option>❤️</option><option>💌</option><option>🌟</option><option>🍀</option><option>🎉</option><option>🤗</option><option>💪</option><option>🌈</option></select></div>
+    </div>
+    <label>Message</label>
+    <input id="note-text" placeholder="I love you!" maxlength="200">
+    <button id="send-note">Send note</button><span id="note-ok" class="saved"></span>
+    <ul id="notes" class="notes"></ul>
+  </div>
+  <div class="card">
+    <h2>🛒 Grocery wishes <span id="groc-open" class="stat"></span></h2>
+    <p class="muted">What the kids asked for from their screens. Tick an item once it's in the cart; bought items drop off after 2 days.</p>
+    <ul id="groc" class="today"></ul>
+    <div class="row"><div style="grid-column: span 2"><input id="groc-add" placeholder="Add something yourself" maxlength="40"></div>
+      <div><button id="groc-add-btn" style="margin-top:0;width:100%">Add</button></div></div>
+    <button class="secondary" id="groc-clear">Clear bought items</button>
+    <label><input type="checkbox" id="groc-notify" style="width:auto"> Notify me when a kid adds something</label>
+    <label>Quick-add buttons on the screens: one per line, <code>emoji | item</code></label>
+    <textarea id="groc-favs" class="short"></textarea>
+    <button id="groc-save">Save</button><span id="groc-ok" class="saved"></span>
+  </div>
+  <div id="kids"></div>
+  <div class="card">
+    <h2>🗓️ Countdowns &amp; calendar</h2>
+    <label>Countdowns: one per line, <code>date | emoji | what | kids</code> (kids optional, e.g. <code>sam</code>)</label>
+    <textarea id="countdowns" class="short" placeholder="2026-11-26 | 🦃 | Thanksgiving at Grandma's"></textarea>
+    <label>Family Google Calendar: “Secret address in iCal format” from Google Calendar settings</label>
+    <input id="calendar" placeholder="https://calendar.google.com/calendar/ical/…/basic.ics">
+    <button id="save-family">Save</button><span id="family-ok" class="saved"></span>
+  </div>
+  <div class="card">
+    <h2>🔒 Screen PIN</h2>
+    <p class="muted">Hold the clock on a kid's screen for 3 seconds to open its settings. This PIN unlocks it (4–8 digits).</p>
+    <input id="pin" type="password" inputmode="numeric" pattern="[0-9]*" placeholder="New PIN" autocomplete="off">
+    <button id="save-pin">Save PIN</button><span id="pin-ok" class="saved"></span>
+  </div>
+  <div class="card">
+    <h2>🔔 Notifications</h2>
+    <p class="muted">Install the <b>ntfy</b> app and subscribe to this topic on server <code id="server"></code>:</p>
+    <p><code id="topic"></code></p>
+    <button class="secondary" id="test">Send a test notification</button><span id="test-ok" class="saved"></span>
+    <h2 style="margin-top:22px">💬 Discord</h2>
+    <p class="muted">Sends the same updates to a Discord channel (chores done, grocery wishes, messages from the kids), plus a chore summary each evening.
+      In Discord open the channel's ⚙️ settings → Integrations → Webhooks → New Webhook → Copy Webhook URL, and paste it here. It's stored on your home server and never shown again.</p>
+    <p id="discord-state" class="muted"></p>
+    <input id="discord" type="password" autocomplete="off" placeholder="https://discord.com/api/webhooks/…">
+    <button id="save-discord">Save</button> <button class="secondary" id="clear-discord">Remove</button><span id="discord-ok" class="saved"></span>
+    <label>Evening chore summary at (leave empty to turn it off)</label>
+    <input id="summary-time" type="time">
+    <button id="save-summary">Save</button> <button class="secondary" id="summary-now">Send a summary now</button><span id="summary-ok" class="saved"></span>
+  </div>
+  <p class="muted">Chore format: one per line, <code>icon | chore | days | $value</code>. Days can be <code>daily</code>, <code>weekdays</code>, <code>weekends</code> or day names such as <code>Mon &amp; Fri</code>. The value is optional and counts toward the weekly allowance.</p>
+</main>
+<script>
+const $ = (s, el = document) => el.querySelector(s);
+const post = (url, body) => fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then(r => r.json());
+const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+async function load() {
+  const d = await fetch("/api/admin").then(r => r.json());
+  $("#topic").textContent = d.ntfy_topic || "(not set)";
+  $("#server").textContent = d.ntfy_server;
+  $("#countdowns").value = d.countdowns || "";
+  $("#calendar").value = d.calendar_ics || "";
+  $("#discord-state").textContent = d.discord_set ? "✅ Discord is connected." : "Not connected yet.";
+  $("#summary-time").value = d.summary_time || "";
+  $("#note-to").innerHTML = `<option value="all">Both</option>` + Object.entries(d.kids).map(([k, v]) => `<option value="${esc(k)}">${esc(v.name)}</option>`).join("");
+  const names = Object.fromEntries(Object.entries(d.kids).map(([k, v]) => [k, v.name]));
+  kidNames = names;
+  $("#notes").innerHTML = d.notes.slice().reverse().map(n => {
+    const read = Object.entries(n.read || {}).map(([k, t]) => `${esc(names[k] || k)} ✓`).join(", ");
+    return `<li>${esc(n.emoji)} ${esc(n.text)} <span class="muted">— ${esc(n.from)} → ${esc(n.to === "all" ? "Both" : names[n.to] || n.to)} · ${read || "not read yet"}</span></li>`;
+  }).join("");
+  const wrap = $("#kids");
+  wrap.innerHTML = "";
+  for (const [kid, k] of Object.entries(d.kids)) {
+    const s = k.settings;
+    const done = k.today.filter(c => c.done).length;
+    const el = document.createElement("div");
+    el.className = "card";
+    el.innerHTML = `
+      <h2><span class="dot" style="background:${esc(s.color || "#999")}"></span>${esc(k.name)} <span class="muted">· today ${done}/${k.today.length}</span>
+        <span class="stat">🔥 ${k.stats.streak} day streak · ${k.stats.pet} · Lv ${k.stats.level}${k.stats.has_values ? ` · $${k.stats.allowance.toFixed(2)} this week` : ""}</span></h2>
+      <ul class="today">${k.today.map(c => `<li class="${c.done ? "done" : ""}">${c.done ? "✅" : "⬜️"} ${esc(c.icon)} ${esc(c.label)}${c.done_at ? ` <span class="muted">at ${esc(c.done_at)}</span>` : ""}</li>`).join("") || '<li class="muted">Nothing due today</li>'}</ul>
+      <label>Chores</label>
+      <textarea>${esc(k.text)}</textarea>
+      <div class="row">
+        <div><label>Bedtime</label><input type="time" name="bedtime" value="${esc(s.bedtime || "20:00")}"></div>
+        <div><label>OK-to-wake</label><input type="time" name="wake" value="${esc(s.wake || "07:00")}"></div>
+        <div><label>Max volume</label><input type="number" name="max_volume" min="0" max="100" step="5" value="${esc(s.max_volume ?? 70)}"></div>
+      </div>
+      <div class="row">
+        <div><label>Clock</label><select name="clock"><option value="digital">Digital</option><option value="analog">Analog (hands)</option></select></div>
+        <div><label>Rewards</label><select name="rewards"><option value="stickers">Sticker chart + pet</option><option value="streak">Streaks + levels</option></select></div>
+        <div><label>Pet name</label><input name="pet_name" value="${esc(s.pet_name || "")}" placeholder="Sparkle"></div>
+      </div>
+      <div class="row">
+        <div><label>Background</label><select name="background"><option value="sky">Sky</option><option value="photo">Their photos (blurred)</option></select></div>
+        <div><label>Extra panel</label><select name="interest"><option value="">None</option><option value="nasa">NASA picture of the day</option></select></div>
+        <div><label>Leave for school</label><input type="time" name="leave" value="${esc(s.school?.leave || "")}"></div>
+      </div>
+      <label>Show on ${esc(k.name)}'s screen</label>
+      <div class="row">
+        <div><label><input type="checkbox" name="f_chores" ${s.features?.chores === false ? "" : "checked"} style="width:auto"> ✅ Chores</label></div>
+        <div><label><input type="checkbox" name="f_grocery" ${s.features?.grocery === false ? "" : "checked"} style="width:auto"> 🛒 Grocery wishes</label></div>
+      </div>
+      <label>📺 Cartoon mode <span class="muted">· ${k.cartoon_minutes_today} min watched today</span></label>
+      <div class="row">
+        <div><label><input type="checkbox" name="tv_on" ${s.cartoons?.enabled === false ? "" : "checked"} style="width:auto"> On</label>
+             <label>Minutes a day</label><input type="number" name="tv_min" min="0" max="300" step="5" value="${esc(s.cartoons?.minutes ?? 60)}"></div>
+        <div><label>From</label><input type="time" name="tv_from" value="${esc(s.cartoons?.from || "07:00")}"></div>
+        <div><label>Until</label><input type="time" name="tv_until" value="${esc(s.cartoons?.until || "19:30")}"></div>
+      </div>
+      <label>Never show these cartoons: one show title per line, as Plex spells it</label>
+      <textarea name="tv_hide" class="short" placeholder="Bob's Burgers">${esc((s.cartoons?.hide || []).join("\n"))}</textarea>
+      <label>Pack for school: one per line, <code>mon: PE clothes</code></label>
+      <textarea name="pack" class="short" placeholder="mon: PE clothes&#10;wed: Library book">${esc(Object.entries(s.school?.pack || {}).map(([d, v]) => `${d}: ${v}`).join("\n"))}</textarea>
+      <label>Quotes: one per line, <code>quote — who</code></label>
+      <textarea name="quotes" class="short">${esc(k.quotes || "")}</textarea>
+      <label>Photos of ${esc(k.name)}</label>
+      <div class="photos"></div>
+      <label class="upload">＋ Add photos<input type="file" accept="image/*" multiple hidden></label>
+      <span class="up-status muted"></span>
+      <label>Google Photos album link (shared live album of ${esc(k.name)})</label>
+      <input name="photos_album" placeholder="https://photos.app.goo.gl/…" value="${esc(s.photos_album || "")}">
+      <div class="muted album-note">${s.photos_album
+        ? (/photos\.app\.goo\.gl|photos\.google\.com\/share\//.test(s.photos_album)
+            ? `${k.album_photos} photos found in this album.`
+            : "⚠️ This isn't a shared album link, so the screen can't see it. In Google Photos make an album, choose “Automatically add photos of people”, then Share → Create link, and paste that link.")
+        : ""}</div>
+      <button class="save">Save</button><span class="saved"></span>
+      <div>
+        <button class="secondary calibrate">🎯 Calibrate touch on ${esc(k.name)}'s screen</button>
+        <button class="secondary reset-cal">Reset touch</button>
+        <div class="muted cal-msg"></div>
+      </div>`;
+    $(".calibrate", el).addEventListener("click", async () => {
+      await post("/api/admin/calibrate", { kid });
+      $(".cal-msg", el).textContent = `Targets appear on ${k.name}'s screen within 5 seconds. Tap each one; it restarts with the fix about 2 minutes later.`;
+    });
+    $(".reset-cal", el).addEventListener("click", async () => {
+      if (!confirm("Reset touch calibration to the default?")) return;
+      await post("/api/admin/calibration/reset", { kid });
+      $(".cal-msg", el).textContent = "Reset. The screen restarts within about 2 minutes.";
+    });
+    for (const key of ["clock", "rewards", "background", "interest"]) $(`[name="${key}"]`, el).value = s[key] || $(`[name="${key}"] option`, el).value;
+    $(".save", el).addEventListener("click", async () => {
+      await post("/api/admin/chores", { kid, text: $("textarea", el).value });
+      await post("/api/admin/quotes", { kid, text: $('[name="quotes"]', el).value });
+      const pack = {};
+      for (const line of $('[name="pack"]', el).value.split("\n")) {
+        const [day, ...rest] = line.split(":");
+        const d = day.trim().toLowerCase().slice(0, 3);
+        if (rest.length && ["mon", "tue", "wed", "thu", "fri", "sat", "sun"].includes(d)) pack[d] = rest.join(":").trim();
+      }
+      await post("/api/admin/settings", {
+        kid,
+        bedtime: $('[name="bedtime"]', el).value,
+        wake: $('[name="wake"]', el).value,
+        max_volume: Number($('[name="max_volume"]', el).value),
+        photos_album: $('[name="photos_album"]', el).value.trim(),
+        clock: $('[name="clock"]', el).value,
+        rewards: $('[name="rewards"]', el).value,
+        pet_name: $('[name="pet_name"]', el).value.trim(),
+        background: $('[name="background"]', el).value,
+        interest: $('[name="interest"]', el).value,
+        school: { leave: $('[name="leave"]', el).value, days: s.school?.days || "weekdays", pack },
+        features: { ...(s.features || {}), chores: $('[name="f_chores"]', el).checked, grocery: $('[name="f_grocery"]', el).checked },
+        cartoons: {
+          enabled: $('[name="tv_on"]', el).checked,
+          minutes: Number($('[name="tv_min"]', el).value),
+          from: $('[name="tv_from"]', el).value,
+          until: $('[name="tv_until"]', el).value,
+          hide: $('[name="tv_hide"]', el).value.split("\n").map(t => t.trim()).filter(Boolean),
+        },
+      });
+      $(".saved", el).textContent = "Saved ✓";
+      setTimeout(load, 800);
+    });
+    $("input[type=file]", el).addEventListener("change", (e) => upload(kid, [...e.target.files], el));
+    wrap.appendChild(el);
+    loadPhotos(kid, el);
+  }
+}
+
+async function loadPhotos(kid, el) {
+  const urls = await fetch(`/api/admin/photos?kid=${kid}`).then(r => r.json());
+  const grid = $(".photos", el);
+  grid.innerHTML = urls.length ? "" : '<span class="muted">No photos uploaded yet.</span>';
+  for (const url of urls) {
+    const t = document.createElement("div");
+    t.className = "thumb";
+    t.innerHTML = `<img loading="lazy" src="${esc(url)}" alt=""><button title="Remove">✕</button>`;
+    $("button", t).addEventListener("click", async () => {
+      if (!confirm("Remove this photo?")) return;
+      await post("/api/admin/photos/delete", { kid, url });
+      t.remove();
+    });
+    grid.appendChild(t);
+  }
+}
+
+// Shrink to screen size in the browser before upload: phone photos become ~300 KB JPEGs.
+async function shrink(file) {
+  const bmp = await createImageBitmap(file);
+  const scale = Math.min(1, 1920 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement("canvas");
+  c.width = Math.round(bmp.width * scale); c.height = Math.round(bmp.height * scale);
+  c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+  return new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.85));
+}
+
+async function upload(kid, files, el) {
+  const status = $(".up-status", el);
+  let done = 0, failed = 0;
+  for (const f of files) {
+    status.textContent = `Uploading ${done + 1} of ${files.length}…`;
+    try {
+      const body = await shrink(f);
+      const r = await fetch(`/api/admin/photos/upload?kid=${kid}`, { method: "POST", body });
+      if (!r.ok) throw new Error(r.status);
+      done++;
+    } catch { failed++; }
+  }
+  status.textContent = `Added ${done} photo${done === 1 ? "" : "s"}${failed ? `, ${failed} failed` : ""} ✓`;
+  loadPhotos(kid, el);
+}
+$("#send-note").addEventListener("click", async () => {
+  const text = $("#note-text").value.trim();
+  if (!text) return;
+  const r = await post("/api/admin/note", { to: $("#note-to").value, from: $("#note-from").value, emoji: $("#note-emoji").value, text });
+  $("#note-ok").textContent = r.ok ? "Sent ✓" : (r.error || "Not sent");
+  if (r.ok) { $("#note-text").value = ""; setTimeout(load, 500); }
+});
+$("#save-family").addEventListener("click", async () => {
+  await post("/api/admin/family", { countdowns: $("#countdowns").value, calendar_ics: $("#calendar").value });
+  $("#family-ok").textContent = "Saved ✓";
+});
+$("#save-pin").addEventListener("click", async () => {
+  const r = await post("/api/admin/pin", { pin: $("#pin").value });
+  $("#pin-ok").textContent = r.ok ? "Saved ✓" : (r.error || "Not saved");
+  if (r.ok) $("#pin").value = "";
+});
+$("#save-discord").addEventListener("click", async () => {
+  const r = await post("/api/admin/discord", { webhook: $("#discord").value.trim() });
+  $("#discord-ok").textContent = r.ok ? "Saved ✓ (send a test notification to check)" : (r.error || "Not saved");
+  if (r.ok) { $("#discord").value = ""; load(); }
+});
+$("#clear-discord").addEventListener("click", async () => {
+  if (!confirm("Stop sending updates to Discord?")) return;
+  await post("/api/admin/discord", { webhook: "" });
+  $("#discord-ok").textContent = "Removed ✓"; load();
+});
+$("#save-summary").addEventListener("click", async () => {
+  const r = await post("/api/admin/summary", { time: $("#summary-time").value });
+  $("#summary-ok").textContent = r.ok ? "Saved ✓" : (r.error || "Not saved");
+});
+$("#summary-now").addEventListener("click", async () => {
+  await post("/api/admin/summary-now", {});
+  $("#summary-ok").textContent = "Sent ✓";
+});
+$("#test").addEventListener("click", async () => {
+  await post("/api/admin/test-notify", {});
+  $("#test-ok").textContent = "Sent ✓";
+});
+let kidNames = {};
+async function loadGroc(d) {
+  d = d || await fetch("/api/grocery").then(r => r.json());
+  $("#groc-open").textContent = d.open ? `· ${d.open} to get` : "";
+  const who = (by) => by.map(k => k === "parent" ? "you" : kidNames[k] || k).join(", ");
+  $("#groc").innerHTML = d.items.map(i => `<li class="${i.got ? "done" : ""}" style="display:flex;align-items:center;gap:10px">
+      <input type="checkbox" data-got="${esc(i.id)}" ${i.got ? "checked" : ""} style="width:auto">
+      <span>${esc(i.emoji)} ${i.got ? `<s>${esc(i.text)}</s>` : esc(i.text)} <span class="muted">· ${esc(who(i.by))}</span></span>
+      <button class="secondary" data-rm="${esc(i.id)}" style="margin:0 0 0 auto;padding:2px 10px">✕</button></li>`).join("")
+    || '<li class="muted">Nothing on the list.</li>';
+  if (!loadGroc.init) {
+    loadGroc.init = true;
+    $("#groc-notify").checked = d.notify !== false;
+    $("#groc-favs").value = d.favorites.map(f => `${f.emoji} | ${f.text}`).join("\n");
+  }
+}
+const grocAct = async (body) => loadGroc(await post("/api/admin/grocery", body));
+$("#groc").addEventListener("click", (e) => {
+  const t = e.target;
+  if (t.dataset.got) grocAct({ action: "got", id: t.dataset.got });
+  if (t.dataset.rm) grocAct({ action: "remove", id: t.dataset.rm });
+});
+$("#groc-add-btn").addEventListener("click", async () => {
+  const text = $("#groc-add").value.trim();
+  if (!text) return;
+  await grocAct({ action: "add", text });
+  $("#groc-add").value = "";
+});
+$("#groc-clear").addEventListener("click", () => grocAct({ action: "clear" }));
+$("#groc-notify").addEventListener("change", (e) => post("/api/admin/grocery", { notify: e.target.checked }));
+$("#groc-save").addEventListener("click", async () => {
+  const d = await post("/api/admin/grocery", { favorites: $("#groc-favs").value });
+  $("#groc-favs").value = d.favorites.map(f => `${f.emoji} | ${f.text}`).join("\n");
+  $("#groc-ok").textContent = "Saved ✓";
+});
+load().then(() => loadGroc());
+setInterval(() => loadGroc(), 60 * 1000);
+</script>
+</body>
+</html>

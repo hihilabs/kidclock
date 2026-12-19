@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Kid Clock</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<!-- background: sky gradient for the time of day, optional blurred photo, rain/snow -->
+<div class="bg">
+  <div id="sky" class="sky"></div>
+  <img id="bg-photo" class="bg-photo" alt="" hidden>
+  <canvas id="fx" class="fx"></canvas>
+</div>
+
+<main id="day">
+  <section class="left">
+    <div class="glass top">
+      <div id="clockbox" class="clockbox">
+        <div id="digital" class="clock"><span id="time">--:--</span><span id="ampm"></span></div>
+        <svg id="analog" class="analog" viewBox="0 0 200 200" hidden>
+          <circle cx="100" cy="100" r="96" class="face"/>
+          <g id="ticks"></g>
+          <g id="numerals"></g>
+          <line id="h-hand" x1="100" y1="100" x2="100" y2="52" class="hand hour"/>
+          <line id="m-hand" x1="100" y1="100" x2="100" y2="24" class="hand minute"/>
+          <line id="s-hand" x1="100" y1="112" x2="100" y2="20" class="hand second"/>
+          <circle cx="100" cy="100" r="6" class="pin"/>
+        </svg>
+      </div>
+      <div class="top-side">
+        <div id="time-words" class="time-words" hidden></div>
+        <div id="date" class="date"></div>
+        <div id="leave" class="pill leave" hidden></div>
+      </div>
+      <button id="talk" class="talk" aria-label="Message Mom and Dad">💬</button>
+      <button id="open-tv" class="talk tv-btn" aria-label="Cartoons">📺</button>
+    </div>
+
+    <div class="glass weather">
+      <div class="wx-row">
+        <div id="wx-icon" class="wx-icon">⛅</div>
+        <div>
+          <div class="wx-temp"><span id="wx-temp">--</span>°</div>
+          <div id="wx-desc" class="wx-desc">Loading weather…</div>
+        </div>
+        <div class="wx-hilo"><div>↑ <span id="wx-hi">--</span>°</div><div>↓ <span id="wx-lo">--</span>°</div></div>
+      </div>
+      <div class="wear-head"><span id="wear-when">Wear today</span><span id="wear-layers" class="pill"></span></div>
+      <div id="wear-items" class="wear-items"></div>
+    </div>
+
+    <div class="glass rotator">
+      <div id="slide" class="slide"></div>
+      <div id="dots" class="dots"></div>
+    </div>
+  </section>
+
+  <section class="right">
+    <div class="glass chores">
+      <div class="chores-head">
+        <span id="chores-title">My chores</span>
+        <div id="reward" class="reward"></div>
+        <span id="chores-count" class="pill"></span>
+      </div>
+      <ul id="chore-list"></ul>
+    </div>
+
+    <div id="grocery" class="glass grocery" hidden>
+      <div class="chores-head"><span class="groc-title">🛒 Grocery wishes</span><span id="groc-count" class="pill"></span><span class="groc-plus">＋</span></div>
+      <ul id="groc-list" class="groc-list"></ul>
+    </div>
+
+    <div class="glass music">
+      <div class="music-top">
+        <img id="np-art" class="np-art" alt="" hidden>
+        <div class="np-text">
+          <div id="music-state" class="music-state">♪ Music</div>
+          <div class="progress"><div id="music-bar"></div></div>
+        </div>
+        <button id="output" class="output-chip">📻 Clock</button>
+      </div>
+      <div class="music-btns">
+        <button id="open-music" class="pick" aria-label="Pick music">🎵</button>
+        <button data-cmd="skipPrevious" aria-label="Back">⏮</button>
+        <button id="playpause" class="big" aria-label="Play">▶</button>
+        <button data-cmd="skipNext" aria-label="Next">⏭</button>
+        <button id="open-bt" class="bt-btn" aria-label="Speakers and headphones">🎧</button>
+        <!-- volume lives on the speaker or headphones themselves -->
+        <div class="vol" hidden><div id="vol-bar"></div></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- quote of the day: floats in now and then, then floats away -->
+<div id="quote" class="quote" hidden>
+  <div id="quote-text" class="quote-text"></div>
+  <div id="quote-who" class="quote-who"></div>
+</div>
+
+<div id="note" class="overlay note" hidden>
+  <div class="glass note-card">
+    <div id="note-emoji" class="note-emoji">💌</div>
+    <div id="note-text" class="note-text"></div>
+    <div id="note-from" class="note-from"></div>
+    <button id="note-ok" class="note-ok">❤️ Got it!</button>
+  </div>
+</div>
+
+<div id="talk-sheet" class="overlay talk-sheet" hidden>
+  <div class="talk-title">Send to Mom &amp; Dad</div>
+  <div class="talk-grid">
+    <button data-msg="💤 Goodnight!">💤<span>Goodnight</span></button>
+    <button data-msg="❤️ I love you!">❤️<span>I love you</span></button>
+    <button data-msg="🙋 I need help">🙋<span>I need help</span></button>
+    <button data-msg="🍎 I'm hungry">🍎<span>I'm hungry</span></button>
+    <button data-msg="✅ Ready for school">✅<span>Ready!</span></button>
+    <button data-msg="🤗 Can I have a hug?">🤗<span>Hug please</span></button>
+  </div>
+  <div id="talk-msg" class="talk-msg"></div>
+  <button id="talk-close" class="close" aria-label="Close">✕</button>
+</div>
+
+<div id="audio" class="overlay audio" hidden>
+  <div class="picker-head">
+    <span id="audio-title">🎧 Speakers &amp; headphones</span>
+    <button id="audio-close" class="close" aria-label="Close">✕</button>
+  </div>
+  <div id="audio-list" class="audio-list"></div>
+  <div id="audio-setup" class="audio-setup" hidden>
+    <button id="bt-scan" class="chip on">➕ Connect new headphones</button>
+    <div class="gu-label">First hold the headphones' power button until the light flashes, then tap the button above and tap your headphones when they show up.</div>
+    <div id="bt-google-tip" class="gu-label" hidden>Google speakers: in the Google Home app open the speaker → ⚙️ → Paired Bluetooth devices → Enable pairing mode.</div>
+    <div id="bt-found" class="audio-list"></div>
+  </div>
+  <div id="audio-msg" class="talk-msg"></div>
+</div>
+
+<div id="groc-sheet" class="overlay groc-sheet" hidden>
+  <div class="picker-head">
+    <span>🛒 What should we buy?</span>
+    <button id="groc-type" class="chip on">⌨️ Type it</button>
+    <button id="groc-close" class="close" aria-label="Close">✕</button>
+  </div>
+  <div id="groc-msg" class="groc-msg"></div>
+  <div class="groc-body">
+    <div id="groc-favs" class="groc-favs"></div>
+    <div class="groc-side"><div class="groc-side-title">On the list</div><ul id="groc-sheet-list" class="groc-list"></ul></div>
+  </div>
+  <div id="groc-kb" class="groc-kb" hidden>
+    <div id="groc-typed" class="groc-typed"></div>
+    <div id="groc-keys" class="groc-keys"></div>
+  </div>
+</div>
+
+<div id="night" class="overlay night" hidden>
+  <div id="sunrise" class="sunrise"></div>
+  <div class="moon">🌙</div>
+  <div id="night-time" class="night-time"></div>
+  <div class="night-msg">Sleepy time</div>
+</div>
+
+<div id="morning" class="overlay morning" hidden>
+  <div class="sun">☀️</div>
+  <div class="morning-msg">Good morning!<br>OK to get up</div>
+</div>
+
+<div id="picker" class="overlay picker" hidden>
+  <div class="picker-head">
+    <span>🎵 Pick music</span>
+    <button id="shuffle" class="chip on">🔀 Shuffle</button>
+    <button id="close-picker" class="close" aria-label="Close">✕</button>
+  </div>
+  <div id="tiles" class="tiles"></div>
+</div>
+
+<div id="grownups" class="overlay grownups" hidden>
+  <div id="pinpad" class="pinpad">
+    <div class="gu-title">🔒 Grown-ups only</div>
+    <div id="pin-dots" class="pin-dots"></div>
+    <div class="keys">
+      <button>1</button><button>2</button><button>3</button>
+      <button>4</button><button>5</button><button>6</button>
+      <button>7</button><button>8</button><button>9</button>
+      <button data-k="x">✕</button><button>0</button><button data-k="back">⌫</button>
+    </div>
+  </div>
+  <div id="settings" class="settings" hidden>
+    <div class="gu-head"><span class="gu-title">⚙️ Settings</span><button id="gu-close" class="close" aria-label="Close">✕</button></div>
+    <div class="gu-grid">
+      <div class="gu-card">
+        <div class="gu-label">🌙 Bedtime</div>
+        <div class="stepper"><button data-step="bedtime" data-by="-15">−</button><span id="gu-bedtime"></span><button data-step="bedtime" data-by="15">+</button></div>
+        <div class="gu-label">☀️ OK to wake</div>
+        <div class="stepper"><button data-step="wake" data-by="-15">−</button><span id="gu-wake"></span><button data-step="wake" data-by="15">+</button></div>
+        <div class="gu-label">🔊 Max volume</div>
+        <div class="stepper"><button data-step="max_volume" data-by="-5">−</button><span id="gu-max_volume"></span><button data-step="max_volume" data-by="5">+</button></div>
+      </div>
+      <div class="gu-card">
+        <div class="gu-label">🎨 My color</div>
+        <div id="swatches" class="swatches"></div>
+        <div class="gu-label">🌄 Background</div>
+        <div class="seg" data-key="background"><button data-val="sky">Sky</button><button data-val="photo">My photos</button></div>
+        <div class="gu-label">🕰️ Clock</div>
+        <div class="seg" data-key="clock"><button data-val="digital">8:30</button><button data-val="analog">Hands</button></div>
+        <div class="gu-qr">
+          <div id="qr"></div>
+          <div class="gu-url">Scan for the parent page<br><span id="admin-url"></span></div>
+        </div>
+      </div>
+      <div class="gu-card gu-actions">
+        <button data-act="reset">↺ Reset today's chores</button>
+        <button data-act="photos">🖼️ Show photos now</button>
+        <button data-act="playlists">🎵 Refresh playlists</button>
+        <button data-act="notify">🔔 Test notification</button>
+        <button data-act="bluetooth">🎧 Bluetooth setup</button>
+        <button data-act="calibrate">🎯 Calibrate touch</button>
+        <button data-act="reload">🔄 Reload screen</button>
+        <div id="gu-msg" class="gu-msg"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="calib" class="overlay calib" hidden>
+  <div id="calib-msg" class="calib-msg"></div>
+  <div id="calib-target" class="calib-target"></div>
+  <div id="calib-hit" class="calib-hit" hidden></div>
+</div>
+
+<div id="tv" class="overlay tv" hidden>
+  <video id="tv-video" playsinline></video>
+  <div id="tv-ui" class="tv-ui" hidden>
+    <div class="tv-top"><span id="tv-show"></span><span id="tv-ep"></span><span id="tv-left" class="pill"></span></div>
+    <div class="tv-btns">
+      <button id="tv-skip"><b>⏭</b><span>Skip</span></button>
+      <button id="tv-fav"><b>☆</b><span>Favorite</span></button>
+      <button id="tv-bt"><b>🎧</b><span>Headphones</span></button>
+      <button id="tv-done"><b>✕</b><span>Done</span></button>
+    </div>
+  </div>
+  <div id="tv-msg" class="tv-msg" hidden><div id="tv-msg-e" class="tv-msg-e">📺</div><div id="tv-msg-t"></div></div>
+</div>
+
+<div id="photos" class="overlay photos" hidden>
+  <img id="ph-a" alt=""><img id="ph-b" alt="">
+  <div class="ph-info"><span id="ph-time"></span><span id="ph-wx"></span></div>
+</div>
+
+<div id="party" class="overlay party" hidden>
+  <div id="party-emoji" class="party-emoji">🎉</div>
+  <div id="party-msg" class="party-msg">All done!</div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="app.js"></script>
+<script src="extras.js"></script>
+<script src="grocery.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.15/hls.min.js"></script>
+<script src="cartoons.js"></script>
+</body>
+</html>

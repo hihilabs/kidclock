@@ -1,0 +1,40 @@
+#!/bin/sh
+# Root cron, every minute. The hardware watchdog catches a frozen Pi, not a hung browser or a
+# dropped Wi-Fi link on a working one.
+#   - No Chromium page process for 3 checks in a row: force-restart the kiosk
+#     (~/.bash_profile starts a fresh cage a few seconds later).
+#   - Network unreachable (router, hub and the internet all silent) for 3 checks in a row: kick the Wi-Fi, and reboot if that didn't help
+#     after 10 minutes.
+count=/run/kidclock-watch.count
+if pgrep -f -- '--type=renderer' >/dev/null; then
+  rm -f "$count"
+else
+  n=$(( $(cat "$count" 2>/dev/null || echo 0) + 1 ))
+  echo "$n" > "$count"
+  if [ "$n" -ge 3 ]; then
+    logger -t kidclock-watch "no page process for $n minutes, restarting the kiosk"
+    pkill -9 -f '^cage -s'
+    rm -f "$count"
+  fi
+fi
+
+wcount=/run/kidclock-wifi.count
+gw=$(ip route | awk '/^default/ {print $3; exit}')
+. "$(dirname "$0")/kid.env" 2>/dev/null
+# Some routers (the IoT Wi-Fi) ignore pings, so the network counts as up if any of these answer.
+if { [ -n "$gw" ] && ping -c1 -W3 "$gw" >/dev/null 2>&1; } ||
+   curl -s -o /dev/null -m5 "${KIDCLOCK_URL}/version.txt" ||
+   ping -c1 -W3 1.1.1.1 >/dev/null 2>&1; then
+  rm -f "$wcount"
+  exit 0
+fi
+w=$(( $(cat "$wcount" 2>/dev/null || echo 0) + 1 ))
+echo "$w" > "$wcount"
+if [ "$w" -ge 10 ]; then
+  logger -t kidclock-wifi "no router for $w minutes after a Wi-Fi restart, rebooting"
+  systemctl reboot
+elif [ "$w" -eq 3 ] || [ "$w" -eq 6 ]; then
+  logger -t kidclock-wifi "no router for $w minutes, restarting Wi-Fi"
+  iw dev wlan0 set power_save off 2>/dev/null
+  nmcli radio wifi off; sleep 3; nmcli radio wifi on
+fi

@@ -1,0 +1,16 @@
+# The hub: serves the kid screens and the parent page on port 8790.
+# Start it with:  docker compose up -d
+services:
+  kidclock:
+    image: python:3.12-alpine
+    container_name: kidclock
+    command: ["python", "/app/server.py"]
+    environment:
+      - PYTHONUNBUFFERED=1
+      - TZ=${TZ:-America/New_York}   # set TZ in .env to your time zone
+    volumes:
+      - ./app:/app
+      - ./data:/data
+    ports:
+      - "8790:8790"
+    restart: unless-stopped

@@ -1,0 +1,4 @@
+# Copy to pi/hosts.txt. One line per kid:  kid  pi-address  ssh-user
+# pi/install.sh adds lines here for you. Tailscale addresses work well if your Wi-Fi isolates devices.
+alex 192.168.1.61 pi
+sam  192.168.1.62 pi

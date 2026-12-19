@@ -1,0 +1,7 @@
+. "$HOME/.profile"
+
+# >>> kidclock: start the kiosk on the console (tty1) only
+if [ "$(tty)" = /dev/tty1 ] && [ -z "$WAYLAND_DISPLAY" ] && [ ! -e "$HOME/kidclock/disabled" ]; then
+  while true; do cage -s -- "$HOME/kidclock/kiosk.sh"; sleep 3; done
+fi
+# <<< kidclock
