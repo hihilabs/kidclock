@@ -27,6 +27,14 @@ jobs:
           if [ "${GITHUB_REF_TYPE}" = tag ]; then v="${GITHUB_REF_NAME}"; else v="dev-$(git rev-parse --short HEAD)"; fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
 
+      - name: Make a throwaway password for the build
+        id: pw
+        # pi-gen needs one to skip the first-boot user rename; the image locks the account anyway.
+        run: |
+          pw=$(openssl rand -hex 24)
+          echo "::add-mask::$pw"
+          echo "pw=$pw" >> "$GITHUB_OUTPUT"
+
       - name: Bundle the clock app
         run: |
           image/bundle.sh "${{ steps.v.outputs.version }}" dist
@@ -41,7 +49,7 @@ jobs:
           pi-gen-version: arm64
           stage-list: stage0 stage1 stage2 ./image/stage-kidclock
           username: kid
-          password: ""                       # locked: the clock logs itself in on the screen only
+          password: ${{ steps.pw.outputs.pw }}  # locked in the image: the clock logs itself in on the screen only
           disable-first-boot-user-rename: 1
           hostname: kidclock
           wpa-country: US
@@ -53,6 +61,7 @@ jobs:
           compression: xz
           compression-level: 6
           increase-runner-disk-size: false
+          verbose-output: true
 
       - name: Collect
         run: |

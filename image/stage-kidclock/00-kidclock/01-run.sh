@@ -63,4 +63,5 @@ chown -R ${U}:${U} /home/${U}
 for g in video render input audio bluetooth netdev; do getent group \$g >/dev/null && usermod -aG \$g ${U} || true; done
 systemctl enable kidclock-server.service kidclock-netsetup.service kidclock-update.timer
 systemctl set-default multi-user.target
+passwd -l ${U}
 CHROOT
