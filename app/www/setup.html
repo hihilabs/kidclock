@@ -9,7 +9,8 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 700 20px/1.35 "Nunito", "DejaVu Sans", system-ui, sans-serif; }
-body.kiosk { cursor: none; user-select: none; overflow: hidden; }
+body.kiosk { cursor: none; overflow: hidden; }
+body.kiosk button { user-select: none; }
 main { max-width: 760px; margin: 0 auto; padding: 18px 20px 12px; min-height: 100%; display: flex; flex-direction: column; }
 h1 { font-size: 30px; margin: 4px 0 6px; }
 p { margin: 6px 0; color: var(--muted); }
@@ -169,7 +170,7 @@ function keyboardFor(input) {
   target = input;
   if (!KIOSK) return input?.focus();
   $("kb").hidden = !input;
-  if (input) { input.readOnly = true; drawKeys(); }
+  if (input) { input.focus(); drawKeys(); }  // a USB keyboard types here too
 }
 
 function show(step) {
