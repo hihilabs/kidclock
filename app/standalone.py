@@ -14,6 +14,7 @@ import re
 import secrets
 import socket
 import subprocess
+import threading
 import time
 import urllib.parse
 import urllib.request
@@ -37,7 +38,8 @@ KID_DEFAULTS = {
 COLORS = ["#b07cff", "#2ec4b6", "#ff8a5b", "#4f9dff", "#ff5fa2", "#7bd389"]
 
 # Filled in by server.py, so this module needs nothing from it at import time.
-load = save = None
+load = save = save_calibration = None
+SCREEN = "_screen"  # a standalone clock has one screen: its touch calibration isn't per kid
 LOCK = None
 
 
@@ -183,6 +185,7 @@ def handle_get(h, u, q):
         net = json.loads(out) if ok and out.startswith("{") else {}
         cfg = load("config.json", {})
         return send_json(h, {"configured": configured(), "kid": first_kid(), "local": is_local(h), **net,
+                             "calibrated": bool(load(f"calibration/{SCREEN}.json", None)),
                              "town": cfg.get("town", ""), "admin_url": config_extra(h).get("admin_url")})
     if u.path == "/api/setup/wifi":
         if configured() and not is_parent(h):
@@ -233,6 +236,23 @@ def handle_post(h, u, data):
         with LOCK:
             save("admin_tokens.json", ([tok] + load("admin_tokens.json", []))[:20])
         return send_json(h, {"ok": True}, headers=[("Set-Cookie", f"{COOKIE}={tok}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Strict")])
+    # Touch calibration (setup's first step, the clock's settings, or started from the parent page):
+    # a hub's sync.sh applies it on a Pi; here the clock applies it to itself.
+    if u.path in ("/api/setup/calibrate", "/api/calibration"):
+        if configured() and not is_parent(h):
+            return send_json(h, {"error": "Enter the parent PIN first."}, 401)
+        try:
+            m = save_calibration(SCREEN, data.get("points", []))
+        except (ValueError, ZeroDivisionError) as e:
+            return send_json(h, {"error": str(e)}, 400)
+        apply_touch(m)
+        return send_json(h, {"ok": True, "matrix": m})
+    if u.path == "/api/admin/calibration/reset":
+        with LOCK:
+            os.makedirs(os.path.join(os.environ.get("KIDCLOCK_DATA", "/data"), "calibration"), exist_ok=True)
+            save(f"calibration/{SCREEN}.json", {"matrix": [1, 0, 0, 0, 1, 0]})
+        apply_touch([1, 0, 0, 0, 1, 0])
+        return send_json(h, {"ok": True})
     if u.path.startswith("/api/setup/"):
         # Before setup anyone on the hotspot or home network may set the clock up; after that, only a parent.
         if configured() and not is_parent(h):
@@ -257,6 +277,11 @@ def handle_post(h, u, data):
         ok, out = sys_call("update-now")
         return send_json(h, {"ok": ok, "message": out})
     return False
+
+
+def apply_touch(m):
+    """After the answer has gone back to the screen, since applying restarts the kiosk."""
+    threading.Thread(target=lambda: (time.sleep(1.5), sys_call("set-touch", *[str(x) for x in m])), daemon=True).start()
 
 
 def starter(name, kid):
