@@ -1,0 +1,31 @@
+# Runs on our own Forge runner, never on GitHub's machines.
+# Every push to main hands the code to GitHub. If VERSION is new, it also builds the app bundle and
+# publishes it there as release v<VERSION>, which is where the clocks look for updates.
+# Needs one secret on this Forge repo: KIDCLOCK_GITHUB_TOKEN (fine-grained, hihilabs/kidclock only,
+# Contents: read and write).
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:      # the "Run workflow" button; only releases if VERSION is new
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: docker
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Build and hand off to GitHub
+        env:
+          HANDOFF_TOKEN: ${{ secrets.KIDCLOCK_GITHUB_TOKEN }}
+          FORGE_GIT: ${{ github.server_url }}/${{ github.repository }}.git
+          FORGE_TOKEN: ${{ github.token }}
+        run: python3 image/handoff.py

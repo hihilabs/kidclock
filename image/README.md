@@ -11,8 +11,9 @@ SSH. Flash it, plug the Pi in, and set it up on its own touchscreen.
 
 ## Flash it
 
-1. Download `kidclock-<version>.img.xz` from the
-   [latest release](https://github.com/hihilabs/kidclock/releases/latest).
+1. Download the `.img.xz` file from
+   [release v0.1.1](https://github.com/hihilabs/kidclock/releases/tag/v0.1.1), the newest one with a
+   card image. Later releases carry only the app; the clock updates itself to the newest.
 2. In Raspberry Pi Imager, choose your Pi, then **Use custom** and pick that file. Skip the
    "OS customisation" (the clock asks for Wi-Fi itself), or use it only to fill in Wi-Fi.
 3. Put the card in the Pi and power it on. The first boot takes a couple of minutes.
@@ -53,10 +54,13 @@ steps there; Wi-Fi comes last, because joining it closes KidClock-Setup.
 ## How it's built
 
 [pi-gen](https://github.com/RPi-Distro/pi-gen) (Raspberry Pi OS Lite, trixie, 64-bit) plus one
-extra stage, `stage-kidclock`, built by `.github/workflows/image.yml` on GitHub's free arm64
-runners. Pushing a tag like `v0.1.0` publishes a release with the image and the app bundle
-(`kidclock-app-<version>.tar.gz` + `.sha256`) that clocks update from. Pull requests build a test
-image as a workflow artifact.
+extra stage, `stage-kidclock`. The card image is rebuilt only when this folder changes; it needs a
+privileged arm64 build, so it isn't part of a normal release.
+
+Releases are built on our own Forge runner by `.forgejo/workflows/release.yml`, not by GitHub
+Actions. To release, change `VERSION` and merge to main on Forge: `image/handoff.py` pushes the code
+to GitHub and publishes the app bundle (`kidclock-app-<version>.tar.gz` + `.sha256`) that clocks
+update from.
 
 On the clock:
 
