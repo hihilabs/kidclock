@@ -80,6 +80,8 @@ label.upload { display: inline-block; margin: 10px 10px 0 0; padding: 10px 16px;
 .alarm-row .del { margin: 0; padding: 8px 12px; }
 .nets { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; max-width: 460px; }
 .nets button { margin: 0; background: var(--field); color: var(--text); border: 1px solid var(--line); text-align: left; display: flex; justify-content: space-between; gap: 10px; }
+.ups { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 4px; }
+.wakes li { padding: 3px 0; }
 .linkrow { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .linkrow button { margin: 0; background: transparent; color: var(--accent); border-color: var(--accent); }
 .nets button.sel { border-color: var(--accent); }
@@ -238,6 +240,12 @@ pre { background: var(--field); border: 1px solid var(--line); border-radius: 10
       <div class="in">
         <p class="muted">Link the clocks in your home and each parent page shows every kid. Each clock still works by itself.</p>
         <div id="links" class="nets"></div>
+        <div id="ups-box" hidden>
+          <h3>Updates</h3>
+          <div id="ups" class="ups"></div>
+          <button id="update-all">⬆️ Update all clocks</button><span class="saved" id="update-all-msg"></span>
+          <p class="muted">Each clock gets the newest release and restarts by itself, which takes a minute or two. Clocks run by a home server get its updates by themselves.</p>
+        </div>
         <button id="find">Find clocks on this network</button><button class="secondary" id="by-address">Type an address</button>
         <div id="found" class="nets"></div>
         <form id="link-form" hidden>
@@ -297,6 +305,8 @@ function renderNow(d) {
     nights += night;
     const chips = [night ? `🌙 Night screen until ${time12(s.wake || "07:00")}` : left <= 90 ? `🛁 Bedtime in ${left} min` : `🌙 Bed at ${time12(s.bedtime || "20:00")}`];
     chips.push(`⏰ ${k.next_alarm ? `${whenText(date, k.next_alarm)} ${time12(k.next_alarm.slice(11))}` : "No alarm set"}`);
+    const w = (k.wake || []).find((x) => x.day === date);
+    if (w) chips.push(w.up ? `☀️ Up at ${time12(w.up)}${w.snoozes ? `, ${w.snoozes} snooze${w.snoozes > 1 ? "s" : ""}` : ""}` : w.missed && !w.rang ? "⚠️ Alarm didn't ring" : w.gave_up ? "⏰ Alarm stopped by itself" : "⏰ Alarm going");
     if (s.features?.chores !== false && k.today.length) chips.push(`✅ ${k.today.filter((c) => c.done).length} of ${k.today.length} chores`);
     return `<div class="now-kid"><b><span class="dot" style="background:${esc(s.color || "#999")}"></span>${esc(k.name)}</b><div class="chips">${chips.map((c) => `<span class="chip">${esc(c)}</span>`).join("")}</div></div>`;
   });
@@ -343,6 +353,7 @@ async function load() {
   const d = last, people = everyone();
   renderNow(d);
   renderLinks();
+  loadUpdates();
   $("#no-pin").hidden = d.pin;
   $("#topic").textContent = d.ntfy_topic || "(not set)";
   $("#server").textContent = d.ntfy_server;
@@ -382,7 +393,14 @@ async function load() {
           <div><label>Snooze</label><select name="snooze"><option value="0">No snooze</option><option value="5">5 minutes</option><option value="10">10 minutes</option></select></div>
           <div><label>Bedtime</label><input type="time" name="bedtime" value="${esc(s.bedtime || "20:00")}"></div>
           <div><label>OK to wake</label><input type="time" name="wake" value="${esc(s.wake || "07:00")}"></div>
-        </div>`)}
+        </div>
+        <h3>Did ${esc(k.name)} get up?</h3>
+        <div class="row">
+          <div><label>Tell you if an alarm is still going after</label><select name="wake_alert"><option value="0">Don't tell me</option><option value="5">5 minutes</option><option value="10">10 minutes</option><option value="15">15 minutes</option><option value="20">20 minutes</option><option value="30">30 minutes</option></select></div>
+        </div>
+        <label class="check"><input type="checkbox" name="wake_report" ${s.wake_report === false ? "" : "checked"}> Tell you when ${esc(k.name)} turns an alarm off, with the time and snoozes</label>
+        <p class="muted">These go wherever this clock's news goes (Notifications, under This home). You also hear if an alarm didn't ring because the screen was stuck.</p>
+        <ul class="today wakes">${wakeRows(k.wake || [])}</ul>`)}
       ${tile(kid, "chores", "✅", "Chores &amp; rewards", s.features?.chores === false ? "Off" : `${done} of ${k.today.length} done today`, `
         <ul class="today">${k.today.map(c => `<li class="${c.done ? "done" : ""}">${c.done ? "✅" : "⬜️"} ${esc(c.icon)} ${esc(c.label)}${c.done_at ? ` <span class="muted">at ${esc(c.done_at)}</span>` : ""}</li>`).join("") || '<li class="muted">Nothing due today</li>'}</ul>
         <label>Chores: one per line, <code>icon | chore | days | $value</code></label>
@@ -446,9 +464,11 @@ async function load() {
     });
     touch.appendChild(cal);
     const rows = $(".alarm-rows", el);
-    for (const a of s.alarms || []) rows.appendChild(alarmRow(a));
-    $(".add-alarm", el).addEventListener("click", () => rows.appendChild(alarmRow({ time: s.wake || "07:00", days: "mon,tue,wed,thu,fri", on: true })));
+    const lists = k.music ? k.playlists || [] : [];
+    for (const a of s.alarms || []) rows.appendChild(alarmRow(a, lists));
+    $(".add-alarm", el).addEventListener("click", () => rows.appendChild(alarmRow({ time: s.wake || "07:00", days: "mon,tue,wed,thu,fri", on: true }, lists)));
     $('[name="snooze"]', el).value = String(s.snooze ?? 5);
+    $('[name="wake_alert"]', el).value = String(s.wake_alert ?? 10);
     $('[name="stage"]', el).value = s.stage || "auto";
     for (const key of ["clock", "rewards", "background", "interest"]) $(`[name="${key}"]`, el).value = s[key] || $(`[name="${key}"] option`, el).value;
     el.querySelectorAll(".save").forEach((b) => b.addEventListener("click", async () => {
@@ -469,6 +489,8 @@ async function load() {
         max_volume: Number($('[name="max_volume"]', el).value),
         alarm_volume: Number($('[name="alarm_volume"]', el).value),
         snooze: Number($('[name="snooze"]', el).value),
+        wake_alert: Number($('[name="wake_alert"]', el).value),
+        wake_report: $('[name="wake_report"]', el).checked,
         stage: $('[name="stage"]', el).value,
         birthday: $('[name="birthday"]', el).value,
         color: $('[name="color"]', el).value,
@@ -497,19 +519,41 @@ async function load() {
   }
 }
 
-function alarmRow(a) {
+function wakeRows(list) {
+  if (!list.length) return '<li class="muted">No alarms have rung this week.</li>';
+  const day = (d) => new Date(d + "T12:00").toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+  return list.map((w) => {
+    const what = `${time12(w.due)}${w.label ? ` ${esc(w.label)}` : ""} alarm`;
+    const how = w.up ? `☀️ off at ${time12(w.up)}, ${w.snoozes ? `${w.snoozes} snooze${w.snoozes > 1 ? "s" : ""}` : "no snooze"}`
+      : w.gave_up ? "⏰ rang 3 times, nobody turned it off" : w.missed && !w.rang ? "⚠️ didn't ring (screen stuck?)" : "⏰ still going";
+    return `<li><b>${esc(day(w.day))}</b> · ${what}: ${how}${w.late && w.up ? ' <span class="muted">(you were told)</span>' : ""}</li>`;
+  }).join("");
+}
+
+function alarmRow(a, lists = []) {
   const r = document.createElement("div");
   r.className = "alarm-row";
   const on = (d) => a.days !== "once" && a.days.split(",").includes(d);
   r.innerHTML = `<input type="checkbox" class="on" ${a.on === false ? "" : "checked"} title="On"><input type="time" value="${esc(a.time)}">
     <span class="days">${["mon", "tue", "wed", "thu", "fri", "sat", "sun"].map((d) => `<label><input type="checkbox" value="${d}" ${on(d) ? "checked" : ""}>${d[0].toUpperCase() + d[1]}</label>`).join("")}</span>
     <input class="lbl" maxlength="30" placeholder="Label (School)" value="${esc(a.label || "")}">
-    <select>${[["chimes", "Chimes"], ["birds", "Birds"], ["sunrise", "Soft tune"], ["classic", "Beep"]].map(([v, t]) => `<option value="${v}" ${a.sound === v ? "selected" : ""}>${t}</option>`).join("")}</select>
+    <select>${[["chimes", "Chimes"], ["birds", "Birds"], ["sunrise", "Soft tune"], ["classic", "Beep"]].map(([v, t]) => `<option value="${v}" ${a.sound === v ? "selected" : ""}>${t}</option>`).join("")}${musicOptions(a, lists)}</select>
     <button class="secondary del" title="Delete">✕</button><span class="muted">no day ticked = once</span>`;
   $(".del", r).addEventListener("click", () => r.remove());
-  r.read = () => ({ id: a.id, on: $(".on", r).checked, time: $("input[type=time]", r).value, label: $(".lbl", r).value, sound: $("select", r).value,
-    days: [...r.querySelectorAll(".days input:checked")].map((x) => x.value).join(",") || "once" });
+  r.read = () => {
+    const sel = $("select", r), v = sel.value, music = v.startsWith("music:");
+    return { id: a.id, on: $(".on", r).checked, time: $("input[type=time]", r).value, label: $(".lbl", r).value, sound: music ? "music" : v,
+      ...(music ? { playlist: v.slice(6), playlist_name: sel.selectedOptions[0].dataset.name } : {}),
+      days: [...r.querySelectorAll(".days input:checked")].map((x) => x.value).join(",") || "once" };
+  };
   return r;
+}
+
+// a music alarm plays one of the kid's playlists on their clock's Plexamp (falls back to chimes)
+function musicOptions(a, lists) {
+  const l = [...lists];
+  if (a.sound === "music" && a.playlist && !l.some((p) => p.id === a.playlist)) l.push({ id: a.playlist, title: a.playlist_name || "Playlist" });
+  return l.map((p) => `<option value="music:${esc(p.id)}" data-name="${esc(p.title)}" ${a.sound === "music" && a.playlist === p.id ? "selected" : ""}>🎶 ${esc(p.title)}</option>`).join("");
 }
 
 async function loadPhotos(base, kid, el) {
@@ -791,6 +835,39 @@ function renderLinks() {
     $("#links").appendChild(row);
   }
 }
+// every clock on this page that updates itself: this one if it's a clock, and each linked one
+let ups = [];  // [{name, base, u (its /api/update answer, or null), busy}]
+const upList = () => [...(last?.standalone ? [{ name: "This clock", base: "" }] : []), ...linked.map((x) => ({ name: x.name, base: x.base, hub: x.d && !x.d.standalone }))];
+async function loadUpdates() {
+  const now = await Promise.all(upList().map(async (c) => {
+    if (c.hub) return { ...c, u: null };  // a home server: its own setup updates it
+    const r = await fetch(`${c.base}/api/update`).catch(() => null), u = r?.ok ? await r.json().catch(() => null) : null;
+    return { ...c, u: u && u.version ? u : null, away: !r || r.status === 503, old: r?.status === 404, busy: ups.find((x) => x.base === c.base)?.busy };
+  }));
+  ups = now;
+  const mine = ups.filter((c) => c.u);
+  $("#ups-box").hidden = !ups.length || !linked.length;
+  $("#update-all").disabled = !mine.length;
+  const newer = mine.filter((c) => c.u.latest && c.u.latest !== c.u.version);
+  if (linked.length) hint("links", `${linked.map((x) => x.name).join(", ")}${newer.length ? ` · ${newer.length === 1 ? "an update" : `${newer.length} updates`} ready` : ""}`);
+  $("#ups").innerHTML = ups.map((c) => `<div><b>${esc(c.name)}</b>: ${c.u
+    ? `${esc(c.u.version)}${c.u.latest && c.u.latest !== c.u.version ? ` → ${esc(c.u.latest)} ready` : ""} <span class="muted">${esc(c.busy ? "updating…" : c.u.message || "")}</span>`
+    : c.away ? '<span class="muted">not answering (restarting?)</span>' : c.old ? '<span class="muted">update it from its own page first</span>'
+    : '<span class="muted">updates from its own setup</span>'}</div>`).join("");
+}
+$("#update-all").addEventListener("click", async () => {
+  if (!confirm("Update every clock now? Each one restarts by itself when it has the new version.")) return;
+  $("#update-all").disabled = true; $("#update-all-msg").textContent = "Asking each clock…";
+  const asked = await Promise.all(ups.filter((c) => c.u).map(async (c) => {
+    const r = await post(`${c.base}/api/update/now`, {}).catch(() => ({}));
+    c.busy = !!r.ok;
+    return r.ok;
+  }));
+  $("#update-all-msg").textContent = asked.every(Boolean) ? "Asked ✓ Watch them here." : "Some clocks didn't answer. Try again in a minute.";
+  loadUpdates();
+  for (const s of [20, 60, 120, 240]) setTimeout(async () => { if (s === 240) ups.forEach((c) => (c.busy = false)); await fetchAll(); loadUpdates(); }, s * 1000);
+});
+
 function pickClock(c) {
   target = c; linkSay("");
   $("#link-addr-box").hidden = !!c; $("#link-form").hidden = false;

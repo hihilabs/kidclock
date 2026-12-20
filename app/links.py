@@ -23,11 +23,13 @@ from urllib.parse import urlparse
 
 PORT = 8790
 COOKIE = "kc_admin"
-# What a linked clock's page may do here. Not its PIN, Wi-Fi, updates or notifications: those stay on its own page.
-GETS = ("/api/admin", "/api/grocery", "/api/admin/photos", "/api/admin/hardware")
+# What a linked clock's page may do here. Not its PIN, Wi-Fi, remote help or notifications: those stay on
+# its own page. It may see the update status and ask for the newest release now ("Update all clocks"),
+# which is the same release this clock would fetch by itself.
+GETS = ("/api/admin", "/api/grocery", "/api/admin/photos", "/api/admin/hardware", "/api/update")
 POSTS = ("/api/admin/alarms", "/api/admin/chores", "/api/admin/quotes", "/api/admin/settings", "/api/admin/note",
          "/api/admin/grocery", "/api/admin/photos/upload", "/api/admin/photos/delete", "/api/admin/calibrate",
-         "/api/admin/calibration/reset")
+         "/api/admin/calibration/reset", "/api/update/now")
 NEARBY = {"at": 0, "found": []}
 LOOKED = {}  # link id -> when we last searched for a clock that stopped answering
 DOWN = {}    # link id -> don't bother it again until then, so a clock that's off can't slow the page

@@ -7,11 +7,14 @@ their own screen with:
 - morning chores they tap off, with stickers or streaks, and a note to parents when they're done
 - a grocery wish list they can add to from the screen
 - wake-up alarms with gentle sounds, snooze and a sunrise on the screen; they work with no network
+- "did they get up?": parents hear when an alarm is turned off, and if one is still going after 10 minutes
+  or didn't ring; an alarm can also be a Plex playlist that starts soft
 - it grows with them: little, kid, teen and grown-up looks follow the birthday (or pick one)
 - countdowns, quotes, and a photo frame when nobody's touched it for a few minutes
 - optional: music and cartoons from your own Plex server, and updates to a Discord channel or ntfy
 
-Parents run everything from a **parent page** in any browser on the home network.
+Parents run everything from a **parent page** in any browser on the home network. Linked clocks share
+one page, and one button updates them all.
 
 ## Two ways to run it
 

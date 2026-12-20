@@ -24,6 +24,7 @@ import grocery
 import links
 import music
 import standalone
+import wake
 
 DATA = os.environ.get("KIDCLOCK_DATA", "/data")
 WWW = os.path.join(os.path.dirname(os.path.abspath(__file__)), "www")
@@ -784,7 +785,7 @@ def kid_days(state, kid):
         if not re.match(r"\d{4}-\d{2}-\d{2}$", d):
             continue
         out[d] = {"done": day.get(kid, {}), "notified": kid in day.get("_notified", []),
-                  "cartoons": day.get("_cartoons", {}).get(kid, 0)}
+                  "cartoons": day.get("_cartoons", {}).get(kid, 0), "wake": day.get("_wake", {}).get(kid, {})}
     return out
 
 
@@ -807,6 +808,8 @@ def merge_kid_days(kid, days):
                 flags.remove(kid)
             if v.get("cartoons"):
                 day.setdefault("_cartoons", {})[kid] = v["cartoons"]
+            if isinstance(v.get("wake"), dict) and v["wake"]:
+                day.setdefault("_wake", {})[kid] = v["wake"]
         cutoff = (datetime.now() - timedelta(days=31)).strftime("%Y-%m-%d")
         for d in [d for d in state if d < cutoff]:
             del state[d]
@@ -1053,6 +1056,9 @@ class Handler(SimpleHTTPRequestHandler):
                     "settings": v,
                     "stage_now": alarms.stage_of(v),
                     "next_alarm": alarms.next_ring(v),
+                    "wake": wake.history(k),
+                    "music": bool(player_url(k)),
+                    "playlists": [{"id": p["id"], "title": p["title"]} for p in PLAYLISTS.get(k, [])],
                 }
             cds = "\n".join(f"{c['date']} | {c.get('emoji', '')} | {c['label']}" + (f" | {','.join(c['kids'])}" if c.get("kids") else "")
                             for c in cfg.get("countdowns", []))
@@ -1273,7 +1279,7 @@ class Handler(SimpleHTTPRequestHandler):
                 kid = cfg.setdefault("kids", {}).setdefault(data["kid"], {})
                 for key in ("bedtime", "wake", "max_volume", "color", "name", "photos_album", "clock", "rewards",
                             "pet_name", "background", "interest", "school", "effects", "cartoons", "features",
-                            "stage", "birthday", "alarm_volume", "snooze"):
+                            "stage", "birthday", "alarm_volume", "snooze", "wake_alert", "wake_report"):
                     if key in data:
                         kid[key] = data[key]
                 save("config.json", cfg)
@@ -1342,6 +1348,19 @@ class Handler(SimpleHTTPRequestHandler):
             kid = safe_kid(data.get("kid", ""))
             if kid:
                 mark_note_read(kid, data.get("id", ""))
+            return self.json({"ok": True})
+        if u.path == "/api/alarm":  # the screen: an alarm rang, was snoozed or turned off (app/wake.py)
+            kid = safe_kid(data.get("kid", ""))
+            if not kid:
+                return self.json({"error": "bad kid"}, 400)
+            try:
+                said = wake.event(kid, str(data.get("ev", "")), str(data.get("id", "")), data.get("at") or 0, str(data.get("label", "")))
+            except (ValueError, TypeError, OverflowError, OSError) as e:
+                return self.json({"error": str(e)}, 400)
+            if said:
+                notify(*said, pi=True)
+            if HUB:
+                SYNC_NOW.set()  # the parent page is on the home server: let it know now
             return self.json({"ok": True})
         if u.path == "/api/kid-message":
             kid = safe_kid(data.get("kid", ""))
@@ -1433,6 +1452,8 @@ if __name__ == "__main__":
             os.chmod(os.path.join(DATA, n), 0o600)
     print(f"kidclock on :{PORT}, data={DATA}", flush=True)
     grocery.notify = notify
+    wake.load, wake.save, wake.notify, wake.LOCK = load, save, notify, LOCK
+    threading.Thread(target=wake.loop, daemon=True).start()
     links.load, links.save, links.LOCK, links.me = load, save, LOCK, my_name
     links.lan_ip, links.guarded = standalone.lan_ip, standalone.guarded
     links.notify, links.notifies = notify, notifies

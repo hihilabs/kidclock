@@ -388,6 +388,9 @@ html.fx .bg-photo { filter: blur(22px) brightness(.62) saturate(1.2); }
 .al-days .once { flex: 1.5; }
 .al-days button.on { background: var(--kid); color: #160f26; }
 .al-edit .seg button { height: 56px; font-size: 20px; }
+.al-lists { flex-wrap: wrap; margin-top: 8px; }
+.al-lists button { flex: 1 1 45%; min-width: 0; font-size: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 10px; }
+.al-lists .empty { flex: 1; padding: 10px 14px; font-size: 18px; color: var(--muted); }
 .al-btns { display: flex; justify-content: space-between; margin-top: auto; }
 .al-btns .chip { font-size: 28px; padding: 14px 30px; }
 #al-save { margin-left: auto; }

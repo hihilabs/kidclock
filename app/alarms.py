@@ -1,7 +1,9 @@
 """Wake-up alarms and life stages. The screen rings the alarms itself (www/alarms.js, so they work with
 no network); this module checks what gets saved and tells the backlight when one is close.
 
-An alarm: {"id", "time": "07:00", "days": "mon,tue" | "once", "label", "sound", "on", "since"}.
+An alarm: {"id", "time": "07:00", "days": "mon,tue" | "once", "label", "sound", "on", "since"}, and for
+sound "music" also "playlist" (a Plex playlist id) and "playlist_name". Music plays on the clock's
+Plexamp; the screen falls back to chimes if it doesn't start.
 "since" (ms) is when it was last set. It never rings for a time before that, so setting 7:00 at 7:05
 waits for tomorrow, and a "once" alarm rings only the first time its clock time comes round.
 """
@@ -11,7 +13,7 @@ import time
 from datetime import datetime, timedelta
 
 DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
-SOUNDS = ("chimes", "birds", "sunrise", "classic")
+SOUNDS = ("chimes", "birds", "sunrise", "classic", "music")
 STAGES = ("little", "kid", "teen", "adult")
 MAX_ALARMS = 10
 
@@ -50,6 +52,11 @@ def clean(new, old, now_ms=None):
         seen.add(aid)
         c = {"id": aid, "time": a["time"], "days": days, "label": str(a.get("label", "")).strip()[:30],
              "sound": a.get("sound") if a.get("sound") in SOUNDS else SOUNDS[0], "on": a.get("on") is not False}
+        if c["sound"] == "music":
+            pid = str(a.get("playlist", ""))
+            if not re.fullmatch(r"[\w-]{1,24}", pid):
+                raise ValueError("Pick a playlist for a music alarm.")
+            c.update(playlist=pid, playlist_name=str(a.get("playlist_name", "")).strip()[:60])
         was = before.get(aid)
         same = was and all(was.get(k) == c[k] for k in ("time", "days", "on"))
         c["since"] = was.get("since", now_ms) if same else now_ms
@@ -59,6 +66,11 @@ def clean(new, old, now_ms=None):
 
 def rings(alarms, start, end):
     """Every moment an alarm rings in [start, end). www/alarms.js has the same rules."""
+    return [at for at, _ in due(alarms, start, end)]
+
+
+def due(alarms, start, end):
+    """Like rings(), with the alarm: [(moment, alarm)]."""
     out = []
     for a in alarms or []:
         if not a.get("on"):
@@ -73,8 +85,8 @@ def rings(alarms, start, end):
                 continue
             if a["days"] == "once" and at - since > timedelta(hours=24) or a["days"] != "once" and DAYS[at.weekday()] not in a["days"]:
                 continue
-            out.append(at)
-    return sorted(out)
+            out.append((at, a))
+    return sorted(out, key=lambda x: x[0])
 
 
 def next_ring(kid, now=None):

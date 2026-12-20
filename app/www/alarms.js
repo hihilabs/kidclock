@@ -5,7 +5,8 @@
   const DAY = 864e5, GRACE = 10 * 60e3;  // a clock that was restarting at 7:00 still rings until 7:10
   const RING_MS = 10 * 60e3, MAX_AUTO = 3;  // nobody there: rest 5 minutes and try again, 3 times
   const WEEK = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
-  const SOUNDS = [["chimes", "🔔 Chimes"], ["birds", "🐦 Birds"], ["sunrise", "🎵 Soft"], ["classic", "⏰ Beep"]];
+  const SOUNDS = [["chimes", "🔔 Chimes"], ["birds", "🐦 Birds"], ["sunrise", "🎵 Soft"], ["classic", "⏰ Beep"], ["music", "🎶 Music"]];
+  const MUSIC_CHECK = 15e3, MUSIC_RAMP = 45e3;  // music that isn't playing by then gets the chimes instead
   const list = () => cfg.kid.alarms || [];
 
   /* ---------- when ---------- */
@@ -62,6 +63,62 @@
   }
   function stopSound() { clearInterval(loop); loop = null; out?.disconnect(); out = null; }
 
+  /* ---------- telling this clock's server, so it can tell the parents (app/wake.py) ---------- */
+  // kept through a restart and sent again until the server has them
+  let telling = false;
+  async function tellNow() {
+    if (telling) return;
+    telling = true;
+    try {
+      let box = store.get("alarmTell") || [];
+      while (box.length) {
+        const r = await fetch("/api/alarm", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(box[0]) }).catch(() => null);
+        if (!r || r.status >= 500) break;  // try again later; a 400 is dropped, it would never go through
+        box = (store.get("alarmTell") || []).slice(1);
+        store.set("alarmTell", box);
+      }
+    } finally { telling = false; }
+  }
+  function tell(ev, r) {
+    const e = { kid: KID, ev, id: r.a.id, at: r.at, label: r.a.label || "" };
+    store.set("alarmTell", [...(store.get("alarmTell") || []), e].slice(-30));
+    tellNow();
+  }
+  // "this screen is here", so the server watches its alarms; not queued, the next one will do
+  const alive = () => fetch("/api/alarm", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kid: KID, ev: "alive" }) }).catch(() => {});
+  alive(); setInterval(alive, 5 * 60e3); setInterval(tellNow, 30e3); tellNow();
+
+  /* ---------- music as the alarm: a playlist on this clock's Plexamp, starting soft ---------- */
+  const tuneTarget = () => Math.max(10, Math.min(100, cfg.kid.alarm_volume ?? 60));
+  window.alarmMusicCap = () => (ring?.tune ? tuneTarget() : 0);  // app.js's volume cap lets the alarm through
+  const setVolume = (v) => plexamp("/player/playback/setParameters", { volume: v }).catch(() => {});
+  async function startTune(r) {
+    const mine = ring, tune = (mine.tune = { since: Date.now(), vol: Math.round(tuneTarget() * 0.3), before: music.volume || cfg.kid.max_volume || 70 });
+    await setVolume(tune.vol);
+    const ok = await fetch("/api/music/play", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kid: KID, id: r.a.playlist, shuffle: true }) }).then((x) => x.ok).catch(() => false);
+    if (ring !== mine) return stopTune({ tune });  // turned off while the music was starting: don't leave it playing
+    if (!ok && ring.tune) fallBack();
+    else setTimeout(() => pollMusic?.(), 1500);
+  }
+  function fallBack() {  // no music: the chimes, so the alarm still wakes them
+    if (!ring) return;
+    if (music.state === "playing") plexamp("/player/playback/pause").catch(() => {});  // whatever was on before
+    ring.wasTune = ring.tune?.before ?? ring.wasTune; ring.tune = null;  // still pause it and put the volume back after
+    try { startSound("chimes", grown() ? 20 : 45); } catch (e) { console.warn("alarm sound", e); }
+  }
+  function tuneTick(now) {
+    const t = ring.tune, left = now - t.since;
+    if (left > MUSIC_CHECK && music.state !== "playing") return fallBack();
+    const v = Math.round(tuneTarget() * (0.3 + 0.7 * Math.min(1, left / MUSIC_RAMP)));
+    if (v - t.vol >= 5 || (v === tuneTarget() && t.vol !== v)) { t.vol = v; setVolume(v); }
+  }
+  function stopTune(r) {
+    const before = r.tune?.before ?? r.wasTune;
+    if (before === undefined) return;
+    plexamp("/player/playback/pause").then(() => setVolume(Math.min(before, cfg.kid.max_volume ?? 100))).then(() => pollMusic?.()).catch(() => {});
+  }
+
   /* ---------- ringing ---------- */
   let ring = null, snooze = store.get("alarmSnooze");  // {at, a, key, until, auto}; kept through a restart
   const handled = () => store.get("alarmDone") || [];
@@ -76,15 +133,17 @@
     $("ring-snooze").hidden = stage() === "little" || !(cfg.kid.snooze ?? 5);
     $("ring-snooze").textContent = `💤 ${cfg.kid.snooze ?? 5} more minutes`;
     $("tv-video")?.pause?.();
+    $("ring").hidden = false;
+    tell("ring", r);
+    if (r.a.sound === "music" && r.a.playlist && cfg.kid.player) return startTune(r);
     // music would cover the alarm. It stays paused: pressing play again is one tap.
     if (cfg.kid.player && music.state === "playing") plexamp("/player/playback/pause").then(pollMusic).catch(() => {});
-    $("ring").hidden = false;
-    try { startSound(r.a.sound, grown() ? 20 : 45); } catch (e) { console.warn("alarm sound", e); }
+    try { startSound(r.a.sound === "music" ? "chimes" : r.a.sound, grown() ? 20 : 45); } catch (e) { console.warn("alarm sound", e); }
   }
   function finish() {
     const now = Date.now(), due = rings(list(), now - GRACE, now + 1000).map((r) => r.key);
     store.set("alarmDone", [...new Set([...handled(), ring.key, ...due])].slice(-40));
-    stopSound(); $("ring").hidden = true; ring = null;
+    stopSound(); stopTune(ring); $("ring").hidden = true; ring = null;
     lastTouch = now;
   }
   function rest(minutes, auto) {
@@ -92,16 +151,17 @@
     finish();
     setSnooze({ at, a, key, until: Date.now() + minutes * 60e3, auto });
   }
-  $("ring-up").addEventListener("click", () => { if (!ring) return; finish(); setSnooze(null); wokenUntil = Date.now() + 60 * 60e3; tick(); });
-  $("ring-snooze").addEventListener("click", () => { if (ring) rest(cfg.kid.snooze ?? 5, 0); tick(); });
+  $("ring-up").addEventListener("click", () => { if (!ring) return; tell("up", ring); finish(); setSnooze(null); wokenUntil = Date.now() + 60 * 60e3; tick(); });
+  $("ring-snooze").addEventListener("click", () => { if (ring) { tell("snooze", ring); rest(cfg.kid.snooze ?? 5, 0); } tick(); });
 
   function check() {
     const now = Date.now(), d = new Date(now);
     if (ring) {
       $("ring-time").textContent = `${d.getHours() % 12 || 12}:${pad2(d.getMinutes())}`;
+      if (ring.tune) tuneTick(now);
       if (now - ring.began > RING_MS) {
         const auto = (ring.auto || 0) + 1;
-        if (auto < MAX_AUTO) rest(5, auto); else { finish(); setSnooze(null); }
+        if (auto < MAX_AUTO) rest(5, auto); else { tell("gave_up", ring); finish(); setSnooze(null); }
       }
       return;
     }
@@ -136,8 +196,11 @@
   }
 
   /* ---------- the alarm list and editor ---------- */
-  let edit = null, preview = null;
-  const open = () => { $("grownups").hidden = true; $("alarms").hidden = false; $("al-msg").textContent = ""; pick(list()[0]); };
+  let edit = null, preview = null, lists = null;  // lists: this kid's playlists, fetched when the editor opens
+  const open = () => {
+    $("grownups").hidden = true; $("alarms").hidden = false; $("al-msg").textContent = ""; pick(list()[0]);
+    if (cfg.kid.player) fetch(`/api/music/playlists?kid=${KID}`).then((r) => r.json()).then((l) => { lists = Array.isArray(l) ? l : []; if (edit) renderEdit(); }).catch(() => {});
+  };
   // little kids' and kids' alarms are a parent's job; from 12 on they look after their own
   const enter = () => (grown() ? open() : askPin(open));
   function close() { $("alarms").hidden = true; stopPreview(); }
@@ -168,7 +231,14 @@
     $("al-h").textContent = h % 12 || 12; $("al-m").textContent = pad2(m); $("al-ampm").textContent = h < 12 ? "AM" : "PM";
     $("al-days").innerHTML = WEEK.map((d) => `<button data-d="${d}" class="${edit.days !== "once" && edit.days.includes(d) ? "on" : ""}">${d[0].toUpperCase() + d[1]}</button>`).join("")
       + `<button data-d="once" class="once ${edit.days === "once" ? "on" : ""}">Once</button>`;
-    $("al-sounds").innerHTML = SOUNDS.map(([v, t]) => `<button data-s="${v}" class="${edit.sound === v ? "on" : ""}">${t}</button>`).join("");
+    const sounds = SOUNDS.filter(([v]) => v !== "music" || cfg.kid.player || edit.sound === "music");
+    $("al-sounds").innerHTML = sounds.map(([v, t]) => `<button data-s="${v}" class="${edit.sound === v ? "on" : ""}">${t}</button>`).join("");
+    $("al-lists").hidden = edit.sound !== "music";
+    if (edit.sound === "music") {
+      const l = lists || (edit.playlist ? [{ id: edit.playlist, title: edit.playlist_name || "Playlist" }] : []);
+      $("al-lists").innerHTML = l.length ? l.map((p) => `<button data-p="${esc(p.id)}" class="${p.id === edit.playlist ? "on" : ""}">${esc(p.title)}</button>`).join("")
+        : `<div class="empty">${lists ? "No playlists yet. Share one with this profile in Plex." : "Finding playlists…"}</div>`;
+    }
     $("al-delete").hidden = !edit.id;
     $("al-save").textContent = edit.id ? "Save" : "Add alarm";
   }
@@ -189,7 +259,12 @@
   $("al-sounds").addEventListener("click", (e) => {
     const s = e.target.closest("button")?.dataset.s; if (!s) return;
     edit.sound = s; renderEdit();
-    stopPreview(); startSound(s, 0); preview = setTimeout(stopPreview, 5000);  // hear it, at alarm volume
+    stopPreview();
+    if (s !== "music") { startSound(s, 0); preview = setTimeout(stopPreview, 5000); }  // hear it, at alarm volume
+  });
+  $("al-lists").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-p]"); if (!b) return;
+    edit.playlist = b.dataset.p; edit.playlist_name = b.textContent; renderEdit();
   });
   async function saveAll(alarms, msg = "Saved ✓") {
     try {
@@ -204,6 +279,7 @@
     render();
   }
   $("al-save").addEventListener("click", () => {
+    if (edit.sound === "music" && !edit.playlist) { $("al-msg").textContent = "Pick a playlist first."; return; }
     const n = { ...edit, on: true };
     if (list().some((a) => a.id === edit.id)) return saveAll(list().map((a) => (a.id === edit.id ? n : a)));
     // the id is made here, so a clock and its home server agree on it

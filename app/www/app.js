@@ -193,7 +193,7 @@ async function plexamp(path, params = {}) {
 async function pollMusic() {
   try {
     music = await getJSON(`/api/music/now?kid=${KID}`);
-    const cap = cfg.kid.max_volume ?? 100;
+    const cap = Math.max(cfg.kid.max_volume ?? 100, window.alarmMusicCap?.() || 0);  // a music alarm may be louder
     if (music.volume > cap) { await plexamp("/player/playback/setParameters", { volume: cap }); music.volume = cap; }
   } catch { music.state = "offline"; }
   renderMusic();
