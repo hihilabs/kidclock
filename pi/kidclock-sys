@@ -8,6 +8,8 @@
 #   hotspot-on|hotspot-off the open "KidClock-Setup" network for setting up from a phone
 #   wifi-retry             join the saved Wi-Fi again, if there is one
 #   net-report             what the network looks like, for finding out why it doesn't work (no passwords)
+#   remote-on              SSH public key on stdin: lets its owner log in as "helper" from the home network
+#                          or Tailscale, by key only. remote-off takes it all away again. remote-status
 #   set-tz <Area/City>
 #   set-hostname <name>    also announces it, so http://<name>.local works on the home network
 #   short-address          port 80 goes to the clock, so addresses need no :8790
@@ -16,6 +18,7 @@
 set -u
 RUN=/run/kidclock
 HOTSPOT=KidClock-Setup
+STATE=/var/lib/kidclock-update
 mkdir -p "$RUN"
 
 hotspot_on() { nmcli -t -f NAME con show --active 2>/dev/null | grep -qx "$HOTSPOT"; }
@@ -102,6 +105,7 @@ case "${1:-}" in
     ;;
   net-report)
     part() { echo; echo "== $1"; shift; timeout 10 "$@" 2>&1 | head -n 40; }
+    echo "$(tr -d "\0" < /proc/device-tree/model 2>/dev/null)"
     echo "$(date '+%F %T')  up $(cut -d. -f1 /proc/uptime)s  $(uname -r)"
     part "state" nmcli -t general
     part "devices" nmcli -t dev
@@ -114,7 +118,39 @@ case "${1:-}" in
     part "radio" sh -c 'for r in /sys/class/rfkill/rfkill*; do echo "$(cat $r/name) $(cat $r/type) soft=$(cat $r/soft) hard=$(cat $r/hard)"; done; iw reg get 2>/dev/null | head -n 3'
     part "addresses" sh -c 'ip -br addr; ip route'
     part "starts" sh -c 'journalctl --list-boots --no-pager 2>/dev/null | tail -n 4'
-    part "what happened" sh -c 'journalctl -b --no-pager -o short -u NetworkManager -u wpa_supplicant 2>/dev/null | grep -iE "wlan0|wifi|kidclock|warn|error|secret|reason|fail" | sed -E "s/(psk|password|passphrase)[^ ]*/\1.../Ig" | (head -n 12; echo ...; tail -n 26)'
+    part "what happened" sh -c 'journalctl -b --no-pager -o short -u NetworkManager -u wpa_supplicant 2>/dev/null | grep -iE "wlan0|wifi|kidclock|warn|error|secret|reason|fail" | sed -E "s/(psk|password|passphrase)[^ ]*/\1.../Ig" | tail -n 34'
+    part "joins and refusals, newest last" sh -c 'journalctl --no-pager -o short -u wpa_supplicant --since "-3 days" 2>/dev/null | grep -E "wlan0: (Trying|Associated|CTRL-EVENT-(CONNECTED|DISCONNECTED|ASSOC-REJECT|SSID-TEMP)|WPA: .*(fail|completed))" | tail -n 38'
+    ;;
+  remote-on)
+    IFS= read -r key || true
+    [[ "$key" =~ ^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521))\ [A-Za-z0-9+/=]+(\ [A-Za-z0-9@._\ -]{0,80})?$ ]] &&
+      ssh-keygen -l -f - <<<"$key" >/dev/null 2>&1 || { echo "That isn't an SSH public key. It starts with ssh-ed25519 or ssh-rsa."; exit 1; }
+    mkdir -p "$STATE"
+    # an SSH that a grown-up turned on before this stays on afterwards
+    [ -e "$STATE/remote-help" ] || { systemctl is-enabled -q ssh 2>/dev/null && echo ssh-was-on || echo ssh-was-off; } > "$STATE/remote-help"
+    id helper >/dev/null 2>&1 || useradd -m -s /bin/bash -c "Remote help" helper || { echo "Couldn't make the login."; exit 1; }
+    usermod -p '*' helper  # no password exists: only the key works
+    h=$(getent passwd helper | cut -d: -f6)
+    install -d -o helper -g helper -m 700 "$h/.ssh"
+    echo "from=\"10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,100.64.0.0/10\" $key" > "$h/.ssh/authorized_keys"
+    chown helper:helper "$h/.ssh/authorized_keys"; chmod 600 "$h/.ssh/authorized_keys"
+    echo 'helper ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/kidclock-helper; chmod 440 /etc/sudoers.d/kidclock-helper
+    ssh-keygen -A >/dev/null 2>&1
+    systemctl enable -q ssh 2>/dev/null; systemctl restart ssh || { echo "Couldn't start SSH."; exit 1; }
+    logger -t kidclock "remote help on: $(ssh-keygen -l -f - <<<"$key")"
+    echo "on"
+    ;;
+  remote-off)
+    pkill -KILL -u helper 2>/dev/null
+    rm -f /etc/sudoers.d/kidclock-helper
+    id helper >/dev/null 2>&1 && userdel -r helper >/dev/null 2>&1
+    if [ "$(cat "$STATE/remote-help" 2>/dev/null)" = ssh-was-off ]; then systemctl disable -q --now ssh 2>/dev/null; fi
+    rm -f "$STATE/remote-help"
+    logger -t kidclock "remote help off"; echo "off"
+    ;;
+  remote-status)
+    f=$(getent passwd helper | cut -d: -f6)/.ssh/authorized_keys
+    if id helper >/dev/null 2>&1 && [ -s "$f" ]; then echo "on $(sed 's/^from="[^"]*" //' "$f" | ssh-keygen -l -f - 2>/dev/null | cut -d' ' -f2-)"; else echo off; fi
     ;;
   hotspot-on) start_hotspot ;;
   hotspot-off) stop_hotspot ;;
@@ -152,5 +188,5 @@ NFT
     ;;
   update-status) cat /var/lib/kidclock-update/status.json 2>/dev/null || echo '{}' ;;
   update-now) touch "$RUN/update-now"; systemctl start --no-block kidclock-update.service && echo "Checking for an update now." ;;
-  *) echo "usage: $0 status|wifi-scan|wifi-connect|wifi-retry|net-report|hotspot-on|hotspot-off|set-tz|set-hostname|short-address|set-touch|update-status|update-now" >&2; exit 2 ;;
+  *) echo "usage: $0 status|wifi-scan|wifi-connect|wifi-retry|net-report|remote-on|remote-off|remote-status|hotspot-on|hotspot-off|set-tz|set-hostname|short-address|set-touch|update-status|update-now" >&2; exit 2 ;;
 esac

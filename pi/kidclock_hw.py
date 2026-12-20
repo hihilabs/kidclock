@@ -106,7 +106,7 @@ def sound():
 def look():
     ram = re.search(r"MemTotal:\s+(\d+)", read("/proc/meminfo"))
     model = read("/proc/device-tree/model") or "unknown computer"
-    hw = {"model": re.sub(r" Rev .*", "", model), "ram_gb": round(int(ram[1]) / 1048576) if ram else None,
+    hw = {"model": model, "ram_gb": round(int(ram[1]) / 1048576) if ram else None,
           "kernel": os.uname().release if not ROOT else "", "screens": screens(), "touch": touch(),
           "bluetooth": bluetooth(), "wifi": wifi(), "sound": sound()}
     flags = re.search(r"0x([0-9a-f]+)", run("vcgencmd", "get_throttled"))

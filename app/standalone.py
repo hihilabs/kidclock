@@ -315,6 +315,9 @@ def handle_get(h, u, q):
             return send_json(h, geocode(name))
         except Exception:
             return send_json(h, {"error": "Couldn't look up towns. Is the Wi-Fi connected?"}, 502)
+    if u.path == "/api/admin/remote-help" and is_parent(h):
+        ok, out = sys_call("remote-status")
+        return send_json(h, {"on": ok and out.startswith("on"), "key": out[3:] if ok and out.startswith("on ") else ""})
     if u.path == "/api/admin/network-report" and is_parent(h):
         ok, out = sys_call("net-report", timeout=90)
         return send_json(h, {"text": out} if ok else {"error": out or "Couldn't make a report."}, 200 if ok else 502)
@@ -383,6 +386,19 @@ def handle_post(h, u, data):
             return finish(h, data)
     if needs_pin(u.path) and not is_parent(h):
         return send_json(h, {"error": "pin"}, 401)
+    if u.path == "/api/admin/remote-help":
+        # Full control of the clock, so being signed in isn't enough: the PIN again, every time, and a
+        # linked clock can never do it.
+        if links.token_ok(cookie(h)):
+            return send_json(h, {"error": "Only from this clock's own page."}, 403)
+        ok, err = check_pin(data.get("pin", ""))
+        if not ok:
+            return send_json(h, {"error": err}, 429 if err.startswith("Too") else 403)
+        if data.get("on"):
+            ok, out = sys_call("remote-on", stdin=" ".join(str(data.get("key", "")).split())[:1200] + "\n", timeout=60)
+        else:
+            ok, out = sys_call("remote-off", timeout=30)
+        return send_json(h, {"ok": True} if ok else {"error": out or "That didn't work."}, 200 if ok else 400)
     if u.path == "/api/admin/settings" and "auto_update" in data and "kid" not in data:
         with LOCK:
             cfg = load("config.json", {})

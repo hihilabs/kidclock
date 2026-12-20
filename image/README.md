@@ -43,7 +43,9 @@ steps there; Wi-Fi comes last, because joining it closes KidClock-Setup.
   before touch calibration existed asks for the four taps once, on its own, after it updates.
 - **Change Wi-Fi:** on the parent page, 📶 Wi-Fi & network. Or on the clock: hold it, PIN, then 📶 Wi-Fi.
   If the new network doesn't work, the clock goes back to the one it had.
-- **Wi-Fi trouble?** The clock tries its saved Wi-Fi again every two minutes. On the parent page, 📶 Wi-Fi & network →
+- **Remote help:** off by default. Parent page → Advanced lets one person with an SSH key log in as `helper`; turning it
+  off removes the login.
+- **Wi-Fi trouble?** The clock keeps trying its saved Wi-Fi, every minute at first. On the parent page, 📶 Wi-Fi & network →
   *Make a network report* shows what's going on (no passwords in it).
 - **Forgot the PIN?** Put the SD card in a computer and make an empty file called `reset-pin` on the small
   `bootfs` drive. Back in the clock, it asks for a new PIN. Nothing else changes.

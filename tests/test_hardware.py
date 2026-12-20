@@ -52,7 +52,7 @@ class Hardware(unittest.TestCase):
         pi = Pi("Raspberry Pi 4 Model B Rev 1.2", {"/proc/bus/input/devices": KEYS + TOUCH % "Goodix", "/proc/asound/cards": JACK + HDMI}).screen("DSI-1", "720x1280").radio("hci0", False)
         self.assertEqual(pi.ask("--screen"), "DSI-1 90")
         d = pi.see()
-        self.assertEqual((d["model"], d["touch"], d["sound"], d["notes"]), ("Raspberry Pi 4 Model B", ["Goodix"], ["the headphone jack"], []))
+        self.assertEqual((d["model"], d["touch"], d["sound"], d["notes"]), ("Raspberry Pi 4 Model B Rev 1.2", ["Goodix"], ["the headphone jack"], []))
 
     def test_old_small_touchscreen_is_not_turned(self):
         pi = Pi("Raspberry Pi 3 Model B Plus Rev 1.3", {"/proc/bus/input/devices": TOUCH % "FT5406", "/proc/asound/cards": JACK}).screen("DSI-1", "800x480").radio("hci0", False).radio("hci1", True, n=1)

@@ -29,6 +29,21 @@ done
 wcount=/run/kidclock-wifi.count
 gw=$(ip route | awk '/^default/ {print $3; exit}')
 . "$(dirname "$0")/kid.env" 2>/dev/null
+# The first Wi-Fi try after a power cut often fails, and the system then stops trying, even with the right
+# password. So the clock keeps trying its saved network: every minute at first, later every 10. Also
+# while it's on a cable, so it's ready when the cable comes out.
+if [ "$KIDCLOCK_STANDALONE" = 1 ]; then
+  rcount=/run/kidclock-rejoin.count
+  if nmcli -t -f TYPE,STATE dev 2>/dev/null | grep -qE '^wifi:(connected|connecting)' ||
+     ! nmcli -t -f NAME con show 2>/dev/null | grep -qxE 'kidclock-(wifi|new)'; then
+    rm -f "$rcount"
+  else
+    r=$(( $(cat "$rcount" 2>/dev/null || echo 0) + 1 )); echo "$r" > "$rcount"
+    if [ "$r" -le 10 ] || [ $(( r % 10 )) -eq 0 ]; then
+      /usr/local/sbin/kidclock-sys wifi-retry >/dev/null 2>&1 && rm -f "$rcount" && logger -t kidclock-wifi "joined the saved Wi-Fi on try $r"
+    fi
+  fi
+fi
 # Some routers (the IoT Wi-Fi) ignore pings, so the network counts as up if any of these answer.
 if { [ -n "$gw" ] && ping -c1 -W3 "$gw" >/dev/null 2>&1; } ||
    { [ "$KIDCLOCK_STANDALONE" != 1 ] && curl -s -o /dev/null -m5 "${KIDCLOCK_URL}/version.txt"; } ||
@@ -43,10 +58,7 @@ if [ "$KIDCLOCK_STANDALONE" = 1 ]; then
   nmcli -t -f NAME,TYPE con show | grep -q ':802-11-wireless$' || exit 0
   w=$(( $(cat "$wcount" 2>/dev/null || echo 0) + 1 ))
   echo "$w" > "$wcount"
-  # Don't count on it coming back by itself: after a power cut the router may start later than the clock.
-  if [ $(( w % 2 )) -eq 0 ] && /usr/local/sbin/kidclock-sys wifi-retry >/dev/null 2>&1; then
-    logger -t kidclock-wifi "joined the saved Wi-Fi again after $w minutes"
-  elif [ $(( w % 5 )) -eq 0 ]; then
+  if [ $(( w % 5 )) -eq 0 ]; then
     logger -t kidclock-wifi "no network for $w minutes, restarting Wi-Fi"
     nmcli radio wifi off; sleep 3; nmcli radio wifi on
   fi

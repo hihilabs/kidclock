@@ -221,6 +221,14 @@ pre { background: var(--field); border: 1px solid var(--line); border-radius: 10
         <h3>Touch</h3>
         <p class="muted">If taps land in the wrong place. Targets show up on the clock within 5 seconds.</p>
         <div id="touch"></div>
+        <div id="remote-box" hidden>
+          <h3>Remote help</h3>
+          <p class="muted">Off unless you turn it on. It lets one person you trust log in to this clock with their SSH key and <b>change anything on it</b>, from your home network or Tailscale. Turning it off removes the login.</p>
+          <p id="remote-state"></p>
+          <div id="remote-key-box"><label>Their public key (starts with <code>ssh-ed25519</code> or <code>ssh-rsa</code>)</label><textarea id="remote-key" class="short" spellcheck="false"></textarea></div>
+          <label>Parent PIN, once more</label><input id="remote-pin" type="password" inputmode="numeric" autocomplete="off" maxlength="8" style="max-width:200px"><br>
+          <button id="remote-go">Allow remote help</button><span id="remote-msg" class="saved"></span>
+        </div>
         <h3>What's inside</h3>
         <div id="hardware"><p class="muted">Looking…</p></div>
       </div>
@@ -808,7 +816,23 @@ async function loadHardware() {
     ? `<dl class="hw">${h.lines.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join("")}</dl>${h.notes.map((n) => `<p class="muted">💡 ${esc(n)}</p>`).join("")}`
     : '<p class="muted">Not answering, or it needs an update first.</p>')).join("");
 }
-document.querySelector('[data-t="adv"]').addEventListener("toggle", (e) => e.target.open && loadHardware());
+let remoteOn = false;
+async function loadRemote() {
+  const r = await fetch("/api/admin/remote-help").then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  if (!r) return;
+  remoteOn = r.on; $("#remote-box").hidden = false; $("#remote-key-box").hidden = r.on;
+  $("#remote-state").innerHTML = r.on ? `🟢 <b>On</b> for <code>${esc(r.key)}</code>` : "";
+  $("#remote-go").textContent = r.on ? "Turn remote help off" : "Allow remote help";
+}
+$("#remote-go").addEventListener("click", async () => {
+  const say = (t, bad) => { $("#remote-msg").textContent = t; $("#remote-msg").className = bad ? "bad" : "saved"; };
+  $("#remote-go").disabled = true; say("One moment…");
+  const r = await post("/api/admin/remote-help", { on: !remoteOn, key: $("#remote-key").value, pin: $("#remote-pin").value }).catch(() => ({ error: "The clock didn't answer." }));
+  $("#remote-go").disabled = false; $("#remote-pin").value = "";
+  if (!r.ok) return say(r.error || "That didn't work.", true);
+  $("#remote-key").value = ""; say(remoteOn ? "Off ✓ The login is gone" : "On ✓"); loadRemote();
+});
+document.querySelector('[data-t="adv"]').addEventListener("toggle", (e) => { if (e.target.open) { loadHardware(); loadRemote(); } });
 $("#nearby").addEventListener("click", () => { $("#links-card").open = true; $("#links-card").scrollIntoView({ behavior: "smooth" }); });
 $("#find").addEventListener("click", async () => {
   $("#link-form").hidden = true; linkSay("Looking around your network…"); $("#find").disabled = true;
