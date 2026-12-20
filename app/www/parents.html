@@ -88,8 +88,20 @@ function cartoons(k) {
   return ["good", `Cartoons ${c.from}–${c.until}`, `${c.used} of ${c.minutes} minutes used today${c.ok_now ? "" : " · not right now"}`];
 }
 
+const t12 = (hm) => { const [h, m] = hm.split(":").map(Number); return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`; };
+function wakeUp(k) {  // this morning, from the clock's own record (app/wake.py)
+  const w = k.wake, sn = (n) => (n ? `${n} snooze${n > 1 ? "s" : ""}` : "no snooze");
+  if (w?.up) return ["good", `Up at ${t12(w.up)}`, `${t12(w.due)} alarm, ${sn(w.snoozes)}`];
+  if (w?.gave_up) return ["bad", "Alarm stopped by itself", `${t12(w.due)} alarm, nobody turned it off`];
+  if (w?.missed && !w.rang) return ["bad", "Alarm didn't ring", `${t12(w.due)} alarm. The screen may be stuck.`];
+  if (w?.rang) return ["meh", "Alarm going", `${t12(w.due)} alarm, ${sn(w.snoozes)} so far`];
+  if (!k.next_alarm) return ["meh", "No alarm set", ""];
+  const at = new Date(k.next_alarm);
+  return ["", `Next alarm ${at.toLocaleDateString([], { weekday: "short" })} ${t12(k.next_alarm.slice(11))}`, ""];
+}
+
 function kidCard(k, d, alsoOn) {
-  const [mc, mt, ms, plexLink] = music(k, d), [cc, ct, cs] = cartoons(k);
+  const [mc, mt, ms, plexLink] = music(k, d), [cc, ct, cs] = cartoons(k), [ac, at, as] = wakeUp(k);
   const out = d.online ? (k.output ? esc(k.output) : "Output unknown") : "";
   return `<article class="card kid">
     <h2><span class="dot" style="background:${esc(k.color || "")}"></span>${esc(k.name)}</h2>
@@ -97,6 +109,7 @@ function kidCard(k, d, alsoOn) {
       <span class="tag ${d.online ? "on" : "off"}">${d.online ? "● answering" : "● not answering"}</span>
       ${alsoOn ? `<span class="tag">Also listed on ${esc(alsoOn)}</span>` : ""}</div>
     ${d.online ? `<div class="rows">
+      ${"next_alarm" in k ? `<div class="row"><span class="ic">⏰</span><div><b class="${ac}">${at}</b><small>${as}</small></div></div>` : ""}
       <div class="row"><span class="ic">🎵</span><div><b class="${mc}">${mt}</b><small>${ms}</small></div></div>
       <div class="row"><span class="ic">📺</span><div><b class="${cc}">${ct}</b><small>${cs}</small></div></div>
       <div class="row"><span class="ic">🔊</span><div><b>${out}</b><small>Music up to ${esc(k.max_volume)}%</small></div></div>

@@ -19,7 +19,9 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 
+import alarms
 import links
+import wake
 
 # Filled in by server.py
 load = me = version = cartoon_status = cartoon_used = player_url = lan_ip = None
@@ -65,7 +67,9 @@ def kid_row(key, k, sec):
         answering = bool(player) and quick(player + "/resources")[0] == 200
         music = {"set_up": bool(sec.get("plex_token")) and bool(player), "on": bool(player), "answering": answering}
     c = cartoon_status(key)
+    today = datetime.now().strftime("%Y-%m-%d")
     return {"key": key, "name": k.get("name", key), "color": k.get("color"),
+            "next_alarm": alarms.next_ring(k), "wake": next((w for w in wake.history(key, 1) if w["day"] == today), None),
             "music": music, "max_volume": k.get("max_volume", 70),
             "cartoons": {"on": c["enabled"], "from": c["from"], "until": c["until"], "minutes": c["minutes"],
                          "used": cartoon_used(key) // 60, "ok_now": c["ok"]},
