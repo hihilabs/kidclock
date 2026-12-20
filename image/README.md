@@ -86,3 +86,4 @@ plex.tv/link. Cartoons work from there. **Turn music on** downloads Plexamp head
 needs (about 40 MB, 150 MB on the card) into `~/kidclock`, signs it in with a claim code from the
 same account, and runs it as the `kid` user's `kidclock-plexamp.service` on port 32500. No root,
 and Plexamp on a clock needs Plex Pass.
+When an alarm rings, music pauses.

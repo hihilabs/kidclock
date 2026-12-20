@@ -8,6 +8,7 @@ Turned on by KIDCLOCK_STANDALONE=1 (the kidclock Pi image sets it). It adds:
 Things that need root (Wi-Fi, time zone, hostname, updates) go through the small helper
 pi/kidclock-sys, which the image lets the clock's user run with sudo.
 """
+import hashlib
 import json
 import os
 import re
@@ -16,6 +17,7 @@ import socket
 import subprocess
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -29,6 +31,7 @@ HOTSPOT_IP = "10.42.0.1"  # NetworkManager's address for a shared (hotspot) conn
 EXAMPLES = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "examples", "data")
 LOCAL = ("127.0.0.1", "::1", "::ffff:127.0.0.1")
 FAILS = {"n": 0, "until": 0}
+HELPER = os.environ.get("KIDCLOCK_BT_HELPER", "http://127.0.0.1:8791")
 PORT80 = {"on": False}  # does http://<name>.local work without :8790?
 
 # What a new kid starts with. The parent page and the kid's settings change the rest later.
@@ -181,6 +184,48 @@ def local_url():
     """http://alex-clock.local: the same clock by name, wherever the router puts it."""
     kid = first_kid()
     return f"http://{kid}-clock.local" + ("" if PORT80["on"] else ":8790/admin") if configured() and kid else None
+
+
+def refresh_helpers():
+    """At start: an update only restarts this server. If the Bluetooth helper or the kiosk still runs
+    the code from before, stop it; both come back by themselves within seconds with the new one."""
+    pi = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "pi")
+
+    def on_card(*names):
+        h = hashlib.sha256()
+        for n in names:
+            try:
+                with open(os.path.join(pi, n), "rb") as f:
+                    h.update(f.read())
+            except OSError:
+                pass
+        return h.hexdigest()[:12]
+
+    def stop(pattern):
+        subprocess.run(["pkill", "-u", str(os.getuid()), "-f", pattern], timeout=10)
+
+    stopped = []
+    try:
+        with urllib.request.urlopen(HELPER + "/code", timeout=5) as r:
+            running = json.load(r).get("code")
+    except urllib.error.HTTPError:
+        running = "before 0.5.0"  # it answers, but doesn't know the question
+    except Exception:
+        running = None  # not running: it starts with the new code anyway
+    if running and running != on_card("btagent.py", "kidclock_hw.py"):
+        stop(r"^\S*python3? \S*btagent\.py")
+        stopped.append("Bluetooth helper")
+    try:
+        with open(os.path.join(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}", "kidclock-kiosk")) as f:
+            running = f.read().strip()
+    except OSError:
+        running = ""
+    if running and running != on_card("kiosk.sh"):
+        stop("^cage -s")  # an alarm that was ringing rings again when the screen is back
+        stopped.append("screen")
+    if stopped:
+        print("updated, so restarting:", ", ".join(stopped), flush=True)
+    return stopped
 
 
 def announce():

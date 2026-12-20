@@ -46,10 +46,15 @@ def load(name, default):
         return default
 
 
+PRIVATE = ("secrets.json", "links.json", "admin_tokens.json", "config.json")  # keys, sign-ins, the parent PIN
+
+
 def save(name, obj):
     path = os.path.join(DATA, name)
     tmp = path + ".tmp"
-    with open(tmp, "w") as f:
+    mode = 0o600 if name in PRIVATE else 0o644
+    with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode), "w") as f:
+        os.fchmod(f.fileno(), mode)  # a leftover .tmp keeps its old mode otherwise
         json.dump(obj, f, indent=1, ensure_ascii=False)
     os.replace(tmp, path)
 
@@ -1423,6 +1428,9 @@ class Handler(SimpleHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    for n in PRIVATE:  # made by an older version, before these were kept private
+        if os.path.exists(os.path.join(DATA, n)):
+            os.chmod(os.path.join(DATA, n), 0o600)
     print(f"kidclock on :{PORT}, data={DATA}", flush=True)
     grocery.notify = notify
     links.load, links.save, links.LOCK, links.me = load, save, LOCK, my_name
@@ -1438,6 +1446,7 @@ if __name__ == "__main__":
         print("standalone: this clock is its own hub", flush=True)
         threading.Thread(target=standalone.town_loop, daemon=True).start()
         threading.Thread(target=standalone.announce, daemon=True).start()
+        threading.Thread(target=standalone.refresh_helpers, daemon=True).start()
     if HUB:
         print(f"local mode for {PI_KID}, hub {HUB}", flush=True)
         try:  # one sync before serving, so a fresh Pi has its chores from the first page load

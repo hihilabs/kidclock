@@ -76,6 +76,8 @@
     $("ring-snooze").hidden = stage() === "little" || !(cfg.kid.snooze ?? 5);
     $("ring-snooze").textContent = `💤 ${cfg.kid.snooze ?? 5} more minutes`;
     $("tv-video")?.pause?.();
+    // music would cover the alarm. It stays paused: pressing play again is one tap.
+    if (cfg.kid.player && music.state === "playing") plexamp("/player/playback/pause").then(pollMusic).catch(() => {});
     $("ring").hidden = false;
     try { startSound(r.a.sound, grown() ? 20 : 45); } catch (e) { console.warn("alarm sound", e); }
   }

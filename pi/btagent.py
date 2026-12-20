@@ -5,6 +5,7 @@ The hub relays /api/bt/<kid>/... here. It lists, scans, pairs, connects and forg
 with bluetoothctl, makes the connected one PipeWire's default output (Plexamp follows the
 default), and every 30 s reconnects the last-used device if nothing is connected.
 """
+import hashlib
 import json
 import os
 import re
@@ -18,6 +19,20 @@ try:
 except ImportError:
     kidclock_hw = None
 
+def code_id():
+    """Which version of this helper is this? The clock's server compares it with the files on the card."""
+    h = hashlib.sha256()
+    here = os.path.dirname(os.path.realpath(__file__))
+    for f in ("btagent.py", "kidclock_hw.py"):
+        try:
+            with open(os.path.join(here, f), "rb") as src:
+                h.update(src.read())
+        except OSError:
+            pass
+    return h.hexdigest()[:12]
+
+
+CODE = code_id()  # read once, at start: the code that is running, not what is on the card later
 STATE = os.path.expanduser("~/kidclock/bt.json")
 MAC = re.compile(r"^([0-9A-F]{2}:){5}[0-9A-F]{2}$")
 LOCK = threading.Lock()
@@ -210,6 +225,8 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path.startswith("/status"):
             return self.reply(status())
+        if self.path.startswith("/code"):
+            return self.reply({"code": CODE})
         if self.path.startswith("/hardware") and kidclock_hw:
             hw = kidclock_hw.look()
             return self.reply({"lines": kidclock_hw.report(hw), "notes": hw["notes"]})

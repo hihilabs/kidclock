@@ -1,6 +1,8 @@
 #!/bin/sh
 # Runs inside cage on tty1: rotate the panel to landscape, then the kid page full screen.
 . "$HOME/kidclock/kid.env"
+# Which version of this script is running? After an update the clock's server compares and restarts it.
+sha256sum "$(readlink -f "$0")" 2>/dev/null | cut -c1-12 > "${XDG_RUNTIME_DIR:-/tmp}/kidclock-kiosk"
 # Which screen is plugged in, and does it need turning? (kidclock_hw.py looks.) KIDCLOCK_ROTATE in kid.env wins.
 HW="$(dirname "$(readlink -f "$0")")/kidclock_hw.py"
 set -- $(python3 "$HW" --screen 2>/dev/null)
