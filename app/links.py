@@ -24,7 +24,7 @@ from urllib.parse import urlparse
 PORT = 8790
 COOKIE = "kc_admin"
 # What a linked clock's page may do here. Not its PIN, Wi-Fi, updates or notifications: those stay on its own page.
-GETS = ("/api/admin", "/api/grocery", "/api/admin/photos", "/api/admin/hardware")
+GETS = ("/api/admin", "/api/admin/status", "/api/grocery", "/api/admin/photos", "/api/admin/hardware")
 POSTS = ("/api/admin/alarms", "/api/admin/chores", "/api/admin/quotes", "/api/admin/settings", "/api/admin/note",
          "/api/admin/grocery", "/api/admin/photos/upload", "/api/admin/photos/delete", "/api/admin/calibrate",
          "/api/admin/calibration/reset")

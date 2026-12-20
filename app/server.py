@@ -23,6 +23,7 @@ import alarms
 import grocery
 import links
 import music
+import parents
 import standalone
 
 DATA = os.environ.get("KIDCLOCK_DATA", "/data")
@@ -976,14 +977,16 @@ class Handler(SimpleHTTPRequestHandler):
         if u.path == "/api/clock":  # who am I, for clocks looking for each other; no settings in it
             return self.json({"app": "kidclock", "id": links.my_id(), "name": my_name(), "version": version(),
                               "ready": standalone.configured() if standalone.STANDALONE else not HUB and standalone.guarded()})
-        if HUB and u.path == "/admin" and not standalone.is_local(self):
-            return standalone.redirect(self, f"{HUB}/admin")
+        if HUB and u.path in ("/admin", "/parents") and not standalone.is_local(self):
+            return standalone.redirect(self, f"{HUB}{u.path}")
         if standalone.handle_get(self, u, q):
             return
         if music.handle_get(self, u, q, self.json):
             return
         if u.path.startswith("/api/link/"):
             return links.relay(self, "GET", self.path)
+        if not HUB and parents.handle_get(self, u):
+            return
         if u.path.startswith("/api/admin/links") and links.handle(self, "GET", u, q):
             return
         if HUB and (u.path in RELAY_GETS or u.path.startswith("/photos/")):
@@ -1125,6 +1128,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self.player(u)
         if u.path == "/admin":
             self.path = "/admin.html"
+        if u.path == "/parents":
+            self.path = "/parents.html"
         return super().do_GET()
 
     def player(self, u):
@@ -1436,6 +1441,9 @@ if __name__ == "__main__":
     links.load, links.save, links.LOCK, links.me = load, save, LOCK, my_name
     links.lan_ip, links.guarded = standalone.lan_ip, standalone.guarded
     links.notify, links.notifies = notify, notifies
+    parents.load, parents.me, parents.version, parents.lan_ip = load, my_name, version, standalone.lan_ip
+    parents.cartoon_status, parents.cartoon_used, parents.player_url = cartoon_status, cartoon_used, player_url
+    parents.STANDALONE, parents.music_answering = standalone.STANDALONE, music.answering
     if not HUB:
         threading.Thread(target=links.talkers_loop, daemon=True).start()
     standalone.load, standalone.save, standalone.LOCK = load, save, LOCK

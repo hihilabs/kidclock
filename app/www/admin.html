@@ -853,7 +853,10 @@ $("#link-form").addEventListener("submit", async (e) => {
 });
 setTimeout(() => last && findClocks(), 2500);
 loadNet();
-loadPlex();
+loadPlex().then(() => {  // the parents' app links straight to a tile, e.g. /admin#plex
+  const t = location.hash.slice(1) && document.querySelector(`details[data-t="${CSS.escape(location.hash.slice(1))}"]`);
+  if (t && !t.hidden) { t.open = true; t.scrollIntoView({ behavior: "smooth", block: "start" }); }
+});
 setInterval(refreshNow, 60 * 1000);
 loadClock();
 setInterval(() => loadGroc(), 60 * 1000);
