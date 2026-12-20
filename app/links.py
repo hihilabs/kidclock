@@ -26,7 +26,7 @@ COOKIE = "kc_admin"
 # What a linked clock's page may do here. Not its PIN, Wi-Fi, remote help or notifications: those stay on
 # its own page. It may see the update status and ask for the newest release now ("Update all clocks"),
 # which is the same release this clock would fetch by itself.
-GETS = ("/api/admin", "/api/grocery", "/api/admin/photos", "/api/admin/hardware", "/api/update")
+GETS = ("/api/admin", "/api/admin/status", "/api/grocery", "/api/admin/photos", "/api/admin/hardware", "/api/update")
 POSTS = ("/api/admin/alarms", "/api/admin/chores", "/api/admin/quotes", "/api/admin/settings", "/api/admin/note",
          "/api/admin/grocery", "/api/admin/photos/upload", "/api/admin/photos/delete", "/api/admin/calibrate",
          "/api/admin/calibration/reset", "/api/update/now")

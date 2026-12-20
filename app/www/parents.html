@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kid clocks · Parents</title>
+<meta name="theme-color" content="#6d4aff">
+<link rel="manifest" href="/parents.webmanifest">
+<link rel="icon" href="/parents-icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/parents-icon.svg">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Kid clocks">
+<style>
+:root { --bg: #f3f1fa; --card: #fff; --text: #1d1a2b; --muted: #6b6683; --line: #e4e1ee; --accent: #6d4aff; --ok: #1f9d55; --warn: #b7791f; --bad: #d63a42; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #12101c; --card: #1f1b2e; --text: #f3f0ff; --muted: #a49cc2; --line: #2f2a45; --accent: #a98bff; --ok: #3ddc84; --warn: #f0b34a; --bad: #ff7b82; color-scheme: dark; }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.45 system-ui, sans-serif; }
+main { max-width: 560px; margin: 0 auto; padding: max(14px, env(safe-area-inset-top)) 14px 40px; }
+header { display: flex; align-items: center; gap: 12px; margin: 4px 2px 14px; }
+header h1 { font-size: 24px; margin: 0; flex: 1; }
+header small { display: block; font-size: 14px; color: var(--muted); font-weight: 400; }
+button, .btn { font: inherit; border: 0; border-radius: 12px; padding: 10px 14px; background: var(--accent); color: #fff; text-decoration: none; display: inline-block; cursor: pointer; }
+.ghost { background: transparent; color: var(--accent); border: 1px solid var(--line); }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 16px; margin-bottom: 12px; }
+.kid h2 { margin: 0; font-size: 21px; display: flex; align-items: center; gap: 10px; }
+.dot { width: 14px; height: 14px; border-radius: 50%; flex: none; background: var(--muted); }
+.where { margin: 6px 0 10px; display: flex; flex-wrap: wrap; gap: 6px; }
+.tag { font-size: 13px; border-radius: 99px; padding: 3px 10px; background: var(--bg); color: var(--muted); }
+.tag.home { background: #2f6fc4; color: #fff; }
+.tag.clock { background: #b34f7e; color: #fff; }
+.tag.on { color: var(--ok); } .tag.off { color: var(--bad); }
+.rows { display: grid; gap: 8px; margin: 6px 0 12px; }
+.row { display: flex; gap: 10px; align-items: baseline; }
+.row .ic { width: 22px; text-align: center; flex: none; }
+.row small { color: var(--muted); display: block; }
+.good { color: var(--ok); } .meh { color: var(--warn); } .bad { color: var(--bad); }
+h3 { font-size: 15px; color: var(--muted); margin: 22px 4px 8px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+.dev { display: flex; gap: 12px; align-items: center; }
+.dev .tt { flex: 1; min-width: 0; }
+.dev small { color: var(--muted); display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+form.pin { display: flex; gap: 8px; } form.pin input { flex: 1; font: inherit; font-size: 22px; letter-spacing: 4px; padding: 10px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+.note { color: var(--muted); font-size: 14px; margin: 8px 4px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Kid clocks <small id="sub">Parents</small></h1>
+    <button class="ghost" id="again" aria-label="Check again">↻</button>
+  </header>
+
+  <section class="card" id="signin" hidden>
+    <p><b>Parent PIN</b><br><small class="note" id="signin-where"></small></p>
+    <form class="pin" id="pin-form"><input id="pin" type="password" inputmode="numeric" autocomplete="current-password" aria-label="Parent PIN"><button>Open</button></form>
+    <p class="bad" id="pin-msg"></p>
+  </section>
+
+  <div id="kids"></div>
+  <h3 id="dev-title" hidden>Devices</h3>
+  <div id="devices"></div>
+  <p class="note" id="foot"></p>
+</main>
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const ROLE = { home: "Home server", clock: "Kid's own clock" };
+const adminUrl = (d, hash = "") => (d.this ? "" : d.address) + "/admin" + hash;
+const whose = (name) => name.endsWith("s") ? `${name}'` : `${name}'s`;
+
+function deviceLabel(d) {
+  return d.role === "home" ? "Home server" : d.name || "Kid clock";
+}
+
+function music(k, d) {
+  const m = k.music || {};
+  if (d.role === "clock" && !m.set_up) return ["bad", "Plex isn't connected", "Tap Connect Plex below. It opens the clock's own page.", true];
+  if (!m.on) return ["meh", "Music is off", "Turn it on from the device's parent page."];
+  if (!m.answering) return ["bad", "Music player isn't answering", "It may still be downloading, or the screen is off."];
+  return ["good", "Music is on", ""];
+}
+
+function cartoons(k) {
+  const c = k.cartoons || {};
+  if (!c.on) return ["meh", "Cartoons are off", ""];
+  return ["good", `Cartoons ${c.from}–${c.until}`, `${c.used} of ${c.minutes} minutes used today${c.ok_now ? "" : " · not right now"}`];
+}
+
+function kidCard(k, d, alsoOn) {
+  const [mc, mt, ms, plexLink] = music(k, d), [cc, ct, cs] = cartoons(k);
+  const out = d.online ? (k.output ? esc(k.output) : "Output unknown") : "";
+  return `<article class="card kid">
+    <h2><span class="dot" style="background:${esc(k.color || "")}"></span>${esc(k.name)}</h2>
+    <div class="where"><span class="tag ${d.role}">Screen runs on: ${esc(deviceLabel(d))}</span>
+      <span class="tag ${d.online ? "on" : "off"}">${d.online ? "● answering" : "● not answering"}</span>
+      ${alsoOn ? `<span class="tag">Also listed on ${esc(alsoOn)}</span>` : ""}</div>
+    ${d.online ? `<div class="rows">
+      <div class="row"><span class="ic">🎵</span><div><b class="${mc}">${mt}</b><small>${ms}</small></div></div>
+      <div class="row"><span class="ic">📺</span><div><b class="${cc}">${ct}</b><small>${cs}</small></div></div>
+      <div class="row"><span class="ic">🔊</span><div><b>${out}</b><small>Music up to ${esc(k.max_volume)}%</small></div></div>
+    </div>` : `<p class="note">${esc(deviceLabel(d))} isn't answering. Is it plugged in and on Wi-Fi?</p>`}
+    <a class="btn" href="${esc(adminUrl(d))}">Open ${esc(whose(k.name))} settings</a>
+    ${plexLink && d.online ? ` <a class="btn ghost" href="${esc(adminUrl(d, "#plex"))}">Connect Plex</a>` : ""}
+  </article>`;
+}
+
+function devCard(d) {
+  const sub = [d.address ? d.address.replace(/^https?:\/\//, "") : "", d.version ? `v${d.version}` : "", d.this ? "this page" : ""].filter(Boolean).join(" · ");
+  return `<div class="card dev">
+    <span class="dot" style="background:var(${d.online ? "--ok" : "--bad"})"></span>
+    <div class="tt"><b>${esc(deviceLabel(d))}</b> <span class="tag ${d.role}">${ROLE[d.role] || "Clock"}</span><small>${esc(sub)}</small>
+      ${d.old ? `<small>Shows more here once it updates.</small>` : ""}</div>
+    <a class="btn ghost" href="${esc(adminUrl(d))}">Open</a></div>`;
+}
+
+function render(fam) {
+  const devs = fam.devices || [];
+  // one card per kid; a kid with a clock of their own is shown from that clock
+  const seen = new Map();
+  for (const d of devs) for (const k of d.kids || []) {
+    const id = (k.name || k.key).toLowerCase(), had = seen.get(id);
+    if (!had || (had.d.role === "home" && d.role === "clock")) seen.set(id, { k, d, also: had ? deviceLabel(had.d) : "" });
+    else had.also = deviceLabel(d);
+  }
+  const kids = [...seen.values()].sort((a, b) => a.k.name.localeCompare(b.k.name));
+  const offline = devs.filter((d) => !d.online || d.old);  // a clock we can't read kids from still gets a card
+  $("#kids").innerHTML = kids.map(({ k, d, also }) => kidCard(k, d, also)).join("")
+    + offline.filter((d) => !(d.kids || []).length).map((d) => `<article class="card kid"><h2><span class="dot"></span>${esc(deviceLabel(d))}</h2>
+      <div class="where"><span class="tag clock">Kid's own clock</span><span class="tag ${d.online ? "on" : "off"}">${d.online ? "● answering" : "● not answering"}</span></div>
+      <p class="note">${d.online ? "This clock needs an update before it can show music and cartoons here." : "Not answering. Is it plugged in and on Wi-Fi?"}</p>
+      <a class="btn" href="${esc(adminUrl(d))}">Open its settings</a></article>`).join("");
+  $("#dev-title").hidden = !devs.length;
+  $("#devices").innerHTML = devs.map(devCard).join("");
+  const me = devs.find((d) => d.this);
+  $("#sub").textContent = me ? `Parents · from ${deviceLabel(me)} · ${new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : "Parents";
+  $("#foot").textContent = devs.length > 1 ? "" : "Only this device so far. Link the other clocks under Linked clocks on its parent page to see them all here.";
+}
+
+async function load() {
+  $("#again").disabled = true;
+  const r = await fetch("/api/admin/family").catch(() => null);
+  $("#again").disabled = false;
+  if (r && r.status === 401) {
+    $("#signin").hidden = false;
+    $("#signin-where").textContent = `The PIN for ${location.host}.`;
+    $("#pin").focus();
+    return;
+  }
+  if (!r || !r.ok) { $("#foot").textContent = "Couldn't reach the clocks. Are you on the home Wi-Fi?"; return; }
+  $("#signin").hidden = true;
+  render(await r.json());
+}
+
+$("#pin-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const r = await fetch("/api/admin/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pin: $("#pin").value }) }).catch(() => null);
+  if (!r || !r.ok) { const d = r ? await r.json().catch(() => ({})) : {}; $("#pin-msg").textContent = d.error || "That didn't work."; return; }
+  $("#pin").value = ""; $("#pin-msg").textContent = "";
+  load();
+});
+$("#again").addEventListener("click", load);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
+load();
+setInterval(() => { if (!document.hidden) load(); }, 60 * 1000);
+</script>
+</body>
+</html>

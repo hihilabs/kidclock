@@ -1,0 +1,10 @@
+{
+  "name": "Kid clocks · Parents",
+  "short_name": "Kid clocks",
+  "start_url": "/parents",
+  "scope": "/parents",
+  "display": "standalone",
+  "background_color": "#f3f1fa",
+  "theme_color": "#6d4aff",
+  "icons": [{ "src": "/parents-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}
