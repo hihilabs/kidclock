@@ -43,7 +43,10 @@ if [ "$KIDCLOCK_STANDALONE" = 1 ]; then
   nmcli -t -f NAME,TYPE con show | grep -q ':802-11-wireless$' || exit 0
   w=$(( $(cat "$wcount" 2>/dev/null || echo 0) + 1 ))
   echo "$w" > "$wcount"
-  if [ $(( w % 5 )) -eq 0 ]; then
+  # Don't count on it coming back by itself: after a power cut the router may start later than the clock.
+  if [ $(( w % 2 )) -eq 0 ] && /usr/local/sbin/kidclock-sys wifi-retry >/dev/null 2>&1; then
+    logger -t kidclock-wifi "joined the saved Wi-Fi again after $w minutes"
+  elif [ $(( w % 5 )) -eq 0 ]; then
     logger -t kidclock-wifi "no network for $w minutes, restarting Wi-Fi"
     nmcli radio wifi off; sleep 3; nmcli radio wifi on
   fi

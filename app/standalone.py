@@ -315,6 +315,9 @@ def handle_get(h, u, q):
             return send_json(h, geocode(name))
         except Exception:
             return send_json(h, {"error": "Couldn't look up towns. Is the Wi-Fi connected?"}, 502)
+    if u.path == "/api/admin/network-report" and is_parent(h):
+        ok, out = sys_call("net-report", timeout=90)
+        return send_json(h, {"text": out} if ok else {"error": out or "Couldn't make a report."}, 200 if ok else 502)
     if u.path == "/api/update":
         if not is_parent(h):
             return send_json(h, {"error": "pin"}, 401)

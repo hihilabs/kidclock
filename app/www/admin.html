@@ -88,6 +88,7 @@ a { color: var(--accent); }
 .hw { display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; margin: 8px 0; font-size: 15px; }
 .hw dt { color: var(--muted); }
 .hw dd { margin: 0; }
+pre { background: var(--field); border: 1px solid var(--line); border-radius: 10px; padding: 12px; font-size: 12px; line-height: 1.4; overflow: auto; max-height: 420px; white-space: pre-wrap; word-break: break-word; }
 .toast { position: fixed; left: 50%; bottom: 22px; transform: translate(-50%, 90px); background: var(--text); color: var(--bg); border-radius: 99px; padding: 12px 22px; font-weight: 600; transition: transform .25s; z-index: 5; }
 .toast:empty { display: none; }
 .toast.in { transform: translate(-50%, 0); }
@@ -158,6 +159,8 @@ a { color: var(--accent); }
           <button type="submit" id="net-go">Join</button>
         </form>
         <p id="net-msg"></p>
+        <button class="secondary" id="net-report">Trouble? Make a network report</button>
+        <div id="net-report-box" hidden><p class="muted">What the clock's network is doing. No passwords in it, but it does name the networks around you.</p><button class="secondary" id="net-copy">Copy</button><pre id="net-text"></pre></div>
       </div>
     </details>
     <details class="tile" data-t="plex" id="plex-card" hidden>
@@ -297,7 +300,7 @@ function whenText(today, at) {
   const days = Math.round((new Date(at.slice(0, 10) + "T12:00") - new Date(today + "T12:00")) / 864e5);
   return days === 0 ? "Today" : days === 1 ? "Tomorrow" : new Date(at).toLocaleDateString(undefined, { weekday: "long" });
 }
-const netText = () => (net.ssid ? `📶 ${net.ssid}` : net.wired ? "🔌 On a network cable" : "⚠️ Not online");
+const netText = () => (net.ssid ? `📶 ${net.ssid}` : net.wired ? `🔌 On a network cable${net.saved ? ` (Wi-Fi ${net.saved} isn't connected)` : ""}` : "⚠️ Not online");
 let last = null, linked = [];  // this clock's data, and the linked clocks: {id, name, url, base, d (null if it isn't answering), error}
 async function fetchAll() {
   const r = await fetch("/api/admin").catch(() => null);
@@ -684,6 +687,15 @@ async function join() {
   await loadNet();
   netSay(`Connected to ${ssid} ✓${wired ? ` You can unplug the cable now. After that, open ${home}` : ""}`);
 }
+$("#net-report").addEventListener("click", async () => {
+  $("#net-report").disabled = true; $("#net-report").textContent = "Looking…";
+  const r = await fetch("/api/admin/network-report").then((r) => r.json()).catch(() => ({ error: "The clock didn't answer." }));
+  $("#net-report").disabled = false; $("#net-report").textContent = "Make a new report";
+  $("#net-report-box").hidden = false; $("#net-text").textContent = r.text || r.error;
+});
+$("#net-copy").addEventListener("click", () => {  // no clipboard API on plain http pages
+  const s = getSelection(); s.selectAllChildren($("#net-text")); document.execCommand("copy"); s.removeAllRanges(); toast("Copied ✓");
+});
 $("#auto-update").addEventListener("change", async (e) => {
   await post("/api/admin/settings", { auto_update: e.target.checked });
   $("#update-msg").textContent = "Saved ✓";
