@@ -38,6 +38,7 @@ iw dev wlan0 set power_save off 2>/dev/null
 {
   echo "host: $(hostname)  at: $(date -Is)  up: $(uptime -p)"
   echo "model: $(tr -d '\0' </proc/device-tree/model)  kernel: $(uname -r)"
+  echo "--- hardware"; python3 "$home/kidclock/kidclock_hw.py" 2>/dev/null; echo "---"
   echo "throttled: $(vcgencmd get_throttled 2>/dev/null)   (0x0 = never short of power or too hot)"
   echo "temp: $(vcgencmd measure_temp 2>/dev/null)"
   echo "watchdog: $(systemctl show -p RuntimeWatchdogUSec --value)"

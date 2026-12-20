@@ -120,7 +120,20 @@ body.kiosk .kb button { height: 44px; }
     <div class="foot"><button class="link" id="town-skip">Skip</button><span></span></div>
   </section>
 
-  <!-- 5. Done -->
+  <!-- 5. Another clock on this network? -->
+  <section class="step" id="s-link" hidden>
+    <h1>🔗 Found <span id="link-name"></span></h1>
+    <p id="link-say"></p>
+    <div id="link-ask" class="row"><button class="go" id="link-yes">Link them</button><button id="link-no">Not now</button></div>
+    <div id="link-pin" hidden>
+      <div class="dots" id="lpin-dots"></div>
+      <div class="pad" id="lpad"></div>
+    </div>
+    <div class="msg" id="link-msg"></div>
+    <div class="foot" id="link-foot" hidden><button class="link" id="link-skip">Skip</button><button class="go" id="link-go" disabled>Link</button></div>
+  </section>
+
+  <!-- 6. Done -->
   <section class="step" id="s-done" hidden>
     <div class="big">🎉</div>
     <h1 style="text-align:center">All set!</h1>
@@ -336,8 +349,49 @@ function finish() {
 async function done() {
   if (!KIOSK && !status.configured && !status.online && !noWifi) return show("wifi");  // hotspot: save, then join Wi-Fi last
   try { await finish(); } catch (e) { return say("town-msg", e.message, "bad"); }
+  if (KIOSK && await offerLink()) return;
+  finished();
+}
+/* ---------- other kid clocks on this network ---------- */
+let other = null, lpin = "";
+async function offerLink() {
+  if (!(await refresh()).online) return false;
+  say("town-msg", "Saved ✓ Looking for other kid clocks here…");
+  const list = await getJSON("/api/admin/links/nearby?fresh=1").catch(() => []);
+  if (!list.length) return false;
+  other = list[0];
+  $("link-name").textContent = other.name;
+  $("link-say").textContent = "Link them and one parent page shows every kid. Each clock still works by itself.";
+  show("link");
+  return true;
+}
+const drawLpin = () => {
+  $("lpin-dots").innerHTML = Array.from({ length: Math.max(4, lpin.length) }, (_, i) => `<i class="${i < lpin.length ? "on" : ""}"></i>`).join("");
+  $("link-go").disabled = lpin.length < 4;
+};
+$("lpad").innerHTML = $("pad").innerHTML;
+$("lpad").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  lpin = b.dataset.k === "⌫" ? lpin.slice(0, -1) : (lpin + b.dataset.k).slice(0, 8);
+  drawLpin();
+});
+$("link-yes").addEventListener("click", () => {
+  $("link-ask").hidden = true; $("link-pin").hidden = false; $("link-foot").hidden = false;
+  $("link-say").textContent = `Type the parent PIN for ${other.name}.`;
+  drawLpin();
+});
+$("link-go").addEventListener("click", async () => {
+  $("link-go").disabled = true; say("link-msg", "Linking…");
+  try { await post("/api/admin/links/add", { address: other.url, pin: lpin }); finished(`Linked with ${other.name} ✓`); }
+  catch (e) { lpin = ""; drawLpin(); say("link-msg", e.message, "bad"); }
+});
+$("link-no").addEventListener("click", () => finished());
+$("link-skip").addEventListener("click", () => finished());
+
+async function finished(extra = "") {
   show("done");
   await refresh();
+  say("done-msg", extra, "ok");
   $("done-say").innerHTML = status.admin_url
     ? `Grown-ups can change everything on the parent page:<br><code>${esc((status.local_url || "").replace("http://", ""))}</code> or <code>${esc(status.admin_url)}</code>`
     : "Grown-ups can open the parent page once the clock is on Wi-Fi. Hold the clock for 3 seconds for settings.";
@@ -357,7 +411,7 @@ async function refresh() {
   // Wi-Fi last, because joining Wi-Fi ends the hotspot it's using.
   show(KIOSK && !WIFI_ONLY && !status.calibrated ? "cal" : WIFI_ONLY || (KIOSK && !status.online) ? "wifi" : "name");
   // If setup is finished from a phone while the kiosk shows this page, move on to the clock.
-  if (KIOSK && !WIFI_ONLY) setInterval(async () => { if ((await refresh()).configured && $("s-done").hidden) location.href = "/start"; }, 5000);
+  if (KIOSK && !WIFI_ONLY) setInterval(async () => { if ((await refresh()).configured && $("s-done").hidden && $("s-link").hidden && !$("town-msg").textContent.startsWith("Saved")) location.href = "/start"; }, 5000);
 })();
 </script>
 </body>

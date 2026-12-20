@@ -39,7 +39,7 @@ after=$(git rev-parse HEAD)
 
 deploy_pi() {  # kid ip user
   local kid=$1 ip=$2 user=$3
-  scp -q "${SSH[@]}" pi/kiosk.sh pi/kiosk-watch.sh pi/backlight.py pi/rollback.sh pi/harden.sh pi/btagent.py "$user@$ip:kidclock/" &&
+  scp -q "${SSH[@]}" pi/kiosk.sh pi/kiosk-watch.sh pi/backlight.py pi/rollback.sh pi/harden.sh pi/btagent.py pi/kidclock_hw.py "$user@$ip:kidclock/" &&
   ssh -n "${SSH[@]}" "$user@$ip" "mkdir -p ~/.config/systemd/user" &&
   scp -q "${SSH[@]}" pi/kidclock-bt.service "$user@$ip:.config/systemd/user/" &&
   ssh -n "${SSH[@]}" "$user@$ip" "mkdir -p ~/.config/wireplumber/wireplumber.conf.d" &&
@@ -70,7 +70,7 @@ if s.get("plex_public_host"):
 json.dump(s, open(sys.argv[1], "w"))
 PY
   ssh -n "${SSH[@]}" "$user@$ip" "mkdir -p ~/kidclock/app/www ~/kidclock/data && chmod 700 ~/kidclock/data" &&
-  scp -q "${SSH[@]}" app/server.py app/grocery.py "$user@$ip:kidclock/app/" &&
+  scp -q "${SSH[@]}" app/*.py "$user@$ip:kidclock/app/" &&
   scp -q "${SSH[@]}" app/www/* "$user@$ip:kidclock/app/www/" &&
   scp -q "${SSH[@]}" "$sec" "$user@$ip:kidclock/data/secrets.json" &&
   scp -q "${SSH[@]}" pi/kidclock-server.service "$user@$ip:.config/systemd/user/" &&
@@ -83,7 +83,7 @@ PY
 if [ "$before" != "$after" ]; then
   changed=$(git diff --name-only "$before" "$after")
   log "pulled $(git log --oneline "$before..$after" | wc -l) commit(s)"
-  if grep -q '^app/server.py' <<<"$changed"; then docker restart "$CONTAINER" >/dev/null && log "restarted container"; fi
+  if grep -q '^app/[a-z]*\.py' <<<"$changed"; then docker restart "$CONTAINER" >/dev/null && log "restarted container"; fi
 fi
 
 # The container can't resolve .local names, so record each Pi's current address for it.
@@ -99,7 +99,22 @@ old = {}
 try: old = json.load(open("data/pi-hosts.json"))
 except Exception: pass
 old.update(out)
+# This computer's own home address, so the parent page (inside Docker) knows where to look for other clocks.
+try:
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        s.connect(("192.0.2.1", 9))  # sends nothing
+        old["_lan"] = s.getsockname()[0]
+except OSError: pass
 json.dump(old, open("data/pi-hosts.json", "w"))
+# A key the Pis show this server, so the parent page can ask everyone else for the PIN.
+import os, secrets
+try:
+    sec = json.load(open("data/secrets.json"))
+    if not sec.get("sync_key"):
+        sec["sync_key"] = secrets.token_urlsafe(24)
+        with open(os.open("data/secrets.json.tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f: json.dump(sec, f, indent=1)
+        os.replace("data/secrets.json.tmp", "data/secrets.json")
+except FileNotFoundError: pass
 PY
 
 # The kiosk page polls this and reloads when it changes. Written before the Pi deploy so the Pis'
@@ -109,8 +124,8 @@ git rev-parse --short HEAD > app/www/version.txt
 # Each Pi gets the pi/ files whenever they differ from what it last received, so a Pi that was
 # switched off catches up the next time it is on the network.
 grep -vE '^\s*(#|$)' pi/hosts.txt | while read -r kid ip user; do
-  want=$(cat pi/kiosk.sh pi/kiosk-watch.sh pi/backlight.py pi/rollback.sh pi/harden.sh pi/btagent.py pi/kidclock-bt.service pi/51-kidclock-bt.conf pi/bash_profile "pi/kid.$kid.env" \
-         pi/kidclock-server.service app/server.py app/grocery.py app/www/* data/secrets.json | sha1sum | cut -c1-12)
+  want=$(cat pi/kiosk.sh pi/kiosk-watch.sh pi/backlight.py pi/rollback.sh pi/harden.sh pi/btagent.py pi/kidclock_hw.py pi/kidclock-bt.service pi/51-kidclock-bt.conf pi/bash_profile "pi/kid.$kid.env" \
+         pi/kidclock-server.service app/*.py app/www/* data/secrets.json | sha1sum | cut -c1-12)
   stamp="data/.deployed-$kid"
   [ "$(cat "$stamp" 2>/dev/null)" = "$want" ] && continue
   ping -c1 -W2 "$ip" >/dev/null 2>&1 || continue

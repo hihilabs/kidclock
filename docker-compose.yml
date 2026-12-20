@@ -8,6 +8,7 @@ services:
     environment:
       - PYTHONUNBUFFERED=1
       - TZ=${TZ:-America/New_York}   # set TZ in .env to your time zone
+      - KIDCLOCK_LAN=${KIDCLOCK_LAN:-}   # this computer's home address, so it can find other kid clocks
     volumes:
       - ./app:/app
       - ./data:/data

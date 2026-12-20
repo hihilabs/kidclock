@@ -193,6 +193,7 @@
     try {
       const r = await fetch("/api/admin/alarms", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kid: KID, alarms }) });
       const d = await r.json();
+      if (r.status === 401) { $("alarms").hidden = true; return askPin(() => { $("grownups").hidden = true; $("alarms").hidden = false; saveAll(alarms, msg); }); }
       if (!r.ok) throw new Error(d.error);
       cfg.kid.alarms = d.alarms; store.set("cfg", cfg);
       pick(d.alarms.find((a) => a.id === edit.id) || d.alarms[0]);

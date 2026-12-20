@@ -18,6 +18,14 @@ else
   fi
 fi
 
+# A Bluetooth radio can come back switched off after an update or restart, and then no speaker works.
+# The clock has no Bluetooth off switch, so a blocked radio is never on purpose.
+for r in /sys/class/rfkill/rfkill*; do
+  if [ "$(cat "$r/type" 2>/dev/null)" = bluetooth ] && [ "$(cat "$r/soft" 2>/dev/null)" = 1 ]; then
+    echo 0 > "$r/soft" && logger -t kidclock-watch "switched Bluetooth back on ($(cat "$r/name"))"
+  fi
+done
+
 wcount=/run/kidclock-wifi.count
 gw=$(ip route | awk '/^default/ {print $3; exit}')
 . "$(dirname "$0")/kid.env" 2>/dev/null

@@ -65,6 +65,9 @@ Start it:
 docker compose up -d
 ```
 
+To let the hub find other kid clocks in your home (Linked clocks on the parent page), also put the hub's own
+address in `.env`: `KIDCLOCK_LAN=192.168.1.10`. `sync.sh` does this by itself.
+
 Open `http://<hub-address>:8790/admin` for the parent page, and `http://<hub-address>:8790/?kid=alex`
 to see a kid's screen in your own browser before any Pi is involved.
 

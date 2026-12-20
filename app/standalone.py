@@ -19,7 +19,10 @@ import time
 import urllib.parse
 import urllib.request
 
+import links
+
 STANDALONE = os.environ.get("KIDCLOCK_STANDALONE") == "1"
+ON_PI = not STANDALONE and bool(os.environ.get("KID"))  # a Pi that syncs with a home server
 SYS = os.environ.get("KIDCLOCK_SYS", "/usr/local/sbin/kidclock-sys")
 COOKIE = "kc_admin"
 HOTSPOT_IP = "10.42.0.1"  # NetworkManager's address for a shared (hotspot) connection
@@ -91,19 +94,54 @@ def cookie(h):
     return None
 
 
+def guarded():
+    """Does the parent page ask for a PIN? Always on a standalone clock; on a home server once one is set."""
+    return STANDALONE or not ON_PI and bool(load("config.json", {}).get("parent_pin"))
+
+
 def is_parent(h):
-    """The kiosk itself (it asks for the PIN on screen), or a browser that has entered the PIN."""
-    if not STANDALONE or is_local(h):
+    """The kiosk itself (it asks for the PIN on screen), a browser that has entered the PIN, a linked
+    clock, or one of this home server's own Pis."""
+    if is_local(h) and (STANDALONE or ON_PI):
+        return True
+    if ON_PI:  # a kid's Pi with a home server: its parent page is on the server
+        return False
+    if not guarded():
+        return True
+    key = load("secrets.json", {}).get("sync_key")
+    if key and secrets.compare_digest(h.headers.get("X-Kidclock-Key") or "", key):
         return True
     tok = cookie(h)
-    return bool(tok) and tok in load("admin_tokens.json", [])
+    return bool(tok) and (tok in load("admin_tokens.json", []) or links.token_ok(tok))
+
+
+def check_pin(pin):
+    """(ok, error). Five wrong tries in a row, from anywhere, and it waits a minute."""
+    now = time.time()
+    if now < FAILS["until"]:
+        return False, "Too many tries. Wait a minute."
+    if str(pin) != str(load("config.json", {}).get("parent_pin") or ("" if STANDALONE else "1234")) or not str(pin):
+        FAILS["n"] += 1
+        if FAILS["n"] >= 5:
+            FAILS.update(n=0, until=now + 60)
+        return False, "That PIN isn't right."
+    FAILS["n"] = 0
+    return True, ""
+
+
+def signed_in():
+    """A new sign-in: the cookie header to send."""
+    tok = secrets.token_urlsafe(24)
+    with LOCK:
+        save("admin_tokens.json", ([tok] + load("admin_tokens.json", []))[:20])
+    return [("Set-Cookie", f"{COOKIE}={tok}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Strict")]
 
 
 def needs_pin(path):
     """Parent-only paths. /api/sync is how a hub shares everything with its Pis; a standalone clock has none."""
     if path == "/api/admin/login":
         return False
-    return path == "/api/admin" or path.startswith(("/api/admin/", "/api/update", "/api/sync"))
+    return path == "/api/admin" or path.startswith(("/api/admin/", "/api/update", "/api/sync", "/api/link/"))
 
 
 def send_json(h, obj, code=200, headers=()):
@@ -188,6 +226,8 @@ def town_loop():
 def handle_get(h, u, q):
     """Returns True if this module answered the request."""
     if not STANDALONE:
+        if needs_pin(u.path) and not is_parent(h):
+            return send_json(h, {"error": "pin"}, 401)
         return False
     host = (h.headers.get("Host") or "").split(":")[0]
     # http://alex-clock.local from a phone or computer means the parent page; the kiosk always asks for a kid.
@@ -241,24 +281,16 @@ def handle_get(h, u, q):
 
 
 def handle_post(h, u, data):
+    if u.path == "/api/pin" and STANDALONE and not is_local(h):  # the on-screen PIN pad; browsers use /api/admin/login
+        return send_json(h, {"ok": False}, 403)
+    if u.path == "/api/admin/login" and guarded() and (configured() or not STANDALONE):
+        ok, err = check_pin(data.get("pin", ""))
+        return send_json(h, {"ok": True}, headers=signed_in()) if ok else send_json(h, {"error": err}, 429 if err.startswith("Too") else 403)
+    if u.path == "/api/pin" and not STANDALONE and guarded():  # a kid's screen served by the home server: the PIN signs it in
+        ok, _ = check_pin(data.get("pin", ""))
+        return send_json(h, {"ok": ok}, headers=signed_in() if ok else ())
     if not STANDALONE:
         return False
-    if u.path == "/api/pin" and not is_local(h):  # the on-screen PIN pad; browsers use /api/admin/login
-        return send_json(h, {"ok": False}, 403)
-    if u.path == "/api/admin/login":
-        now = time.time()
-        if now < FAILS["until"]:
-            return send_json(h, {"error": "Too many tries. Wait a minute."}, 429)
-        if str(data.get("pin", "")) != str(load("config.json", {}).get("parent_pin", "")) or not configured():
-            FAILS["n"] += 1
-            if FAILS["n"] >= 5:
-                FAILS.update(n=0, until=now + 60)
-            return send_json(h, {"error": "That PIN isn't right."}, 403)
-        FAILS["n"] = 0
-        tok = secrets.token_urlsafe(24)
-        with LOCK:
-            save("admin_tokens.json", ([tok] + load("admin_tokens.json", []))[:20])
-        return send_json(h, {"ok": True}, headers=[("Set-Cookie", f"{COOKIE}={tok}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Strict")])
     if u.path == "/api/setup/pin":  # only on the clock's own screen, and only after the SD card reset
         pin = str(data.get("pin", ""))
         if not is_local(h) or not os.path.exists(reset_flag()):

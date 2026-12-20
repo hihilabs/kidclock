@@ -13,6 +13,11 @@ import threading
 import time
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 
+try:
+    import kidclock_hw  # next to this file
+except ImportError:
+    kidclock_hw = None
+
 STATE = os.path.expanduser("~/kidclock/bt.json")
 MAC = re.compile(r"^([0-9A-F]{2}:){5}[0-9A-F]{2}$")
 LOCK = threading.Lock()
@@ -71,9 +76,40 @@ def make_default(mac):
     return False
 
 
+def radios():
+    """This Pi's Bluetooth radios: often one, sometimes a USB dongle as well."""
+    return re.findall(r"Controller ((?:[0-9A-F]{2}:){5}[0-9A-F]{2})", btctl("list", timeout=8))
+
+
+def on_radio(radio, *cmd, timeout=25):
+    """Run one bluetoothctl command on a particular radio."""
+    p = subprocess.Popen(["bluetoothctl"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    out = []
+    threading.Thread(target=lambda: out.extend(iter(p.stdout.readline, "")), daemon=True).start()
+    try:
+        for line in (f"select {radio}", " ".join(cmd)):
+            p.stdin.write(line + "\n"); p.stdin.flush()
+            time.sleep(1)
+        end = time.time() + timeout
+        while time.time() < end and not re.search(r"successful|Failed|not available|succeeded", "".join(out[-8:])):
+            time.sleep(0.5)
+        p.stdin.write("quit\n"); p.stdin.flush()
+        p.wait(5)
+    except (OSError, subprocess.TimeoutExpired):
+        p.kill()
+    return "".join(out)
+
+
 def connect(mac):
     out = btctl("connect", mac, timeout=25)
     ok = "Connection successful" in out or info(mac)["connected"]
+    all_radios = radios() if not ok else []
+    if len(all_radios) > 1:  # the first radio can't reach it: it may be paired with the other one
+        for radio in all_radios:
+            on_radio(radio, "power", "on", timeout=5)
+            if "Connection successful" in on_radio(radio, "connect", mac):
+                ok = True
+                break
     if ok:
         d = load(); d["last"] = mac; save(d)
         make_default(mac)
@@ -150,6 +186,8 @@ def keep_connected():
         time.sleep(30)
         try:
             last = load().get("last")
+            if "Powered: no" in btctl("show", timeout=8):
+                btctl("power", "on", timeout=8)  # after kiosk-watch.sh has unblocked it
             if last and not BUSY.is_set() and not any(info(m)["connected"] for m in devices("Paired")):
                 with LOCK:
                     connect(last)
@@ -172,6 +210,9 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path.startswith("/status"):
             return self.reply(status())
+        if self.path.startswith("/hardware") and kidclock_hw:
+            hw = kidclock_hw.look()
+            return self.reply({"lines": kidclock_hw.report(hw), "notes": hw["notes"]})
         self.reply({"error": "not found"}, 404)
 
     def do_POST(self):

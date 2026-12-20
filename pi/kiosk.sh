@@ -1,7 +1,12 @@
 #!/bin/sh
 # Runs inside cage on tty1: rotate the panel to landscape, then the kid page full screen.
 . "$HOME/kidclock/kid.env"
-wlr-randr --output DSI-1 --transform "${KIDCLOCK_ROTATE:-90}" 2>/dev/null
+# Which screen is plugged in, and does it need turning? (kidclock_hw.py looks.) KIDCLOCK_ROTATE in kid.env wins.
+HW="$(dirname "$(readlink -f "$0")")/kidclock_hw.py"
+set -- $(python3 "$HW" --screen 2>/dev/null)
+TURN="${KIDCLOCK_ROTATE:-auto}"; [ "$TURN" = auto ] && TURN="${2:-90}"
+wlr-randr --output "${1:-DSI-1}" --transform "$TURN" 2>/dev/null
+set --
 # A freeze or power cut leaves Chromium's profile lock behind, and the next start then sits
 # without ever opening the page. Only this kiosk uses the profile, so clear the lock.
 rm -f "$HOME/.kidclock-chromium/Singleton"*

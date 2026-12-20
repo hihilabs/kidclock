@@ -12,7 +12,7 @@ SSH=(-i "$KEY" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=8
      -o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no -o LogLevel=ERROR)
 
 ssh "${SSH[@]}" "$user@$ip" 'mkdir -p ~/kidclock && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q cage chromium wlr-randr fonts-noto-color-emoji grim pipewire-alsa >/dev/null'
-scp -q "${SSH[@]}" kiosk.sh kiosk-watch.sh backlight.py rollback.sh harden.sh btagent.py "$user@$ip:kidclock/"
+scp -q "${SSH[@]}" kiosk.sh kiosk-watch.sh backlight.py rollback.sh harden.sh btagent.py kidclock_hw.py "$user@$ip:kidclock/"
 ssh "${SSH[@]}" "$user@$ip" "mkdir -p ~/.config/systemd/user"
 scp -q "${SSH[@]}" kidclock-bt.service "$user@$ip:.config/systemd/user/"
 ssh "${SSH[@]}" "$user@$ip" "mkdir -p ~/.config/wireplumber/wireplumber.conf.d"

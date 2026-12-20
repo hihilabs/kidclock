@@ -21,6 +21,7 @@ from urllib.parse import urlparse, parse_qs
 
 import alarms
 import grocery
+import links
 import standalone
 
 DATA = os.environ.get("KIDCLOCK_DATA", "/data")
@@ -218,7 +219,8 @@ def player_url(kid):
 
 def bt(kid, path, body=None):
     """Relay to the Bluetooth helper on the kid's Pi (pi/btagent.py, port 8791)."""
-    base = (player_url(kid) or "").rsplit(":", 1)[0] + ":8791"
+    # a standalone clock has no Plexamp address, and its helper is right here
+    base = "http://127.0.0.1:8791" if standalone.STANDALONE else (player_url(kid) or "").rsplit(":", 1)[0] + ":8791"
     req = urllib.request.Request(base + path, data=json.dumps(body).encode() if body is not None else None,
                                  method="POST" if body is not None else "GET",
                                  headers={"Content-Type": "application/json"})
@@ -731,10 +733,16 @@ QUEUE_POSTS = ("/api/grocery/add", "/api/grocery/remove", "/api/admin/settings",
 PULLED = ("config.json", "chores.json", "quotes.json", "notes.json")
 
 
+def hub_key():
+    """Shows the home server this is one of its own Pis (sync.sh shares the key)."""
+    k = load("secrets.json", {}).get("sync_key")
+    return {"X-Kidclock-Key": k} if k else {}
+
+
 def hub_call(path, body=None, timeout=6):
     req = urllib.request.Request(HUB + path, data=json.dumps(body).encode() if body is not None else None,
                                  method="POST" if body is not None else "GET",
-                                 headers={"Content-Type": "application/json", **UA})
+                                 headers={"Content-Type": "application/json", **hub_key(), **UA})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read() or b"{}")
 
@@ -865,12 +873,29 @@ def summary_loop():
             print("summary failed:", e, flush=True)
 
 
+def my_name():
+    """What this clock is called when another one finds it."""
+    if not standalone.STANDALONE:
+        return "Home server"
+    k = standalone.first_kid()
+    name = load("config.json", {}).get("kids", {}).get(k, {}).get("name", "") if k else ""
+    return f"{name}'s clock" if name else "New clock"
+
+
+def version():
+    try:
+        with open(os.path.join(WWW, "version.txt")) as f:
+            return f.read().strip()[:20]
+    except OSError:
+        return ""
+
+
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *a, **kw):
         super().__init__(*a, directory=WWW, **kw)
 
     def log_message(self, fmt, *args):
-        if not self.path.startswith(("/api/chores?", "/api/player/", "/api/photos", "/photos/", "/api/music/now", "/api/art", "/api/calibrate?", "/api/extras", "/api/config", "/api/bt/", "/api/cartoons/hls/", "/api/cartoons/progress", "/api/grocery", "/api/sync", "/version.txt", "/sw.js")):
+        if not self.path.startswith(("/api/chores?", "/api/player/", "/api/photos", "/photos/", "/api/music/now", "/api/art", "/api/calibrate?", "/api/extras", "/api/config", "/api/bt/", "/api/cartoons/hls/", "/api/cartoons/progress", "/api/grocery", "/api/sync", "/version.txt", "/sw.js", "/api/clock")):
             super().log_message(fmt, *args)
 
     def end_headers(self):
@@ -893,7 +918,7 @@ class Handler(SimpleHTTPRequestHandler):
     def relay(self, method, cache=False):
         """Pi side: pass this request to the hub. False if the hub didn't answer."""
         try:
-            req = urllib.request.Request(HUB + self.path, method=method, headers={"Content-Type": "application/json", **UA},
+            req = urllib.request.Request(HUB + self.path, method=method, headers={"Content-Type": "application/json", **hub_key(), **UA},
                                          data=self._raw if method == "POST" else None)
             with urllib.request.urlopen(req, timeout=4) as r:
                 status, ctype, body = r.status, r.headers.get("Content-Type", "application/json"), r.read()
@@ -918,7 +943,16 @@ class Handler(SimpleHTTPRequestHandler):
     def do_GET(self):
         u = urlparse(self.path)
         q = {k: v[0] for k, v in parse_qs(u.query).items()}
+        if u.path == "/api/clock":  # who am I, for clocks looking for each other; no settings in it
+            return self.json({"app": "kidclock", "id": links.my_id(), "name": my_name(), "version": version(),
+                              "ready": standalone.configured() if standalone.STANDALONE else not HUB and standalone.guarded()})
+        if HUB and u.path == "/admin" and not standalone.is_local(self):
+            return standalone.redirect(self, f"{HUB}/admin")
         if standalone.handle_get(self, u, q):
+            return
+        if u.path.startswith("/api/link/"):
+            return links.relay(self, "GET", self.path)
+        if u.path.startswith("/api/admin/links") and links.handle(self, "GET", u, q):
             return
         if HUB and (u.path in RELAY_GETS or u.path.startswith("/photos/")):
             if self.relay("GET", cache=u.path in ("/api/grocery", "/api/photos") or u.path.startswith("/photos/")):
@@ -945,6 +979,12 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.json([])
             local = [f"/photos/{kid}/{f}" for f in uploads_for(kid)]
             return self.json(local + load(f"photos/{kid}.json", []))
+        if u.path == "/api/admin/hardware":
+            kid = safe_kid(q.get("kid", ""))
+            try:
+                return self.json(bt(kid, "/hardware") if kid else {})
+            except Exception:
+                return self.json({"error": "That clock isn't answering."}, 502)
         if u.path == "/api/admin/photos":
             kid = safe_kid(q.get("kid", ""))
             return self.json([f"/photos/{kid}/{f}" for f in uploads_for(kid)] if kid else [])
@@ -988,7 +1028,7 @@ class Handler(SimpleHTTPRequestHandler):
                 kids[k]["quotes"] = "\n".join(load("quotes.json", {}).get(k, []))
                 kids[k]["stats"] = stats(k)
                 kids[k]["cartoon_minutes_today"] = cartoon_used(k) // 60
-            return self.json({"now": datetime.now().strftime("%Y-%m-%dT%H:%M"),
+            return self.json({"standalone": standalone.STANDALONE, "pin": standalone.guarded(), "now": datetime.now().strftime("%Y-%m-%dT%H:%M"),
                               "discord_set": bool(load("secrets.json", {}).get("discord_webhook")),
                               "summary_time": cfg.get("summary_time", "19:30"),
                               "kids": kids, "countdowns": cds, "calendar_ics": cfg.get("calendar_ics", ""),
@@ -1094,8 +1134,10 @@ class Handler(SimpleHTTPRequestHandler):
     def do_POST(self):
         u = urlparse(self.path)
         q = {k: v[0] for k, v in parse_qs(u.query).items()}
-        if standalone.STANDALONE and standalone.needs_pin(u.path) and not standalone.is_parent(self):
+        if standalone.needs_pin(u.path) and not standalone.is_parent(self):
             return self.json({"error": "pin"}, 401)
+        if u.path.startswith("/api/link/"):
+            return links.relay(self, "POST", self.path)
         if u.path == "/api/admin/photos/upload":
             kid = safe_kid(q.get("kid", ""))
             n = int(self.headers.get("Content-Length") or 0)
@@ -1111,6 +1153,8 @@ class Handler(SimpleHTTPRequestHandler):
         except ValueError:
             return self.json({"error": "bad json"}, 400)
         if standalone.handle_post(self, u, data):
+            return
+        if u.path.startswith("/api/admin/links/") and links.handle(self, "POST", u, data=data, client=self.client_address[0].replace("::ffff:", "")):
             return
         if HUB and (u.path in FORWARD_POSTS or u.path in BOTH_POSTS):
             if u.path in FORWARD_POSTS:
@@ -1341,7 +1385,7 @@ class Handler(SimpleHTTPRequestHandler):
                 cfg = load("config.json", {})
                 cfg["parent_pin"] = pin
                 save("config.json", cfg)
-            return self.json({"ok": True})
+            return standalone.send_json(self, {"ok": True}, headers=standalone.signed_in())
         if u.path == "/api/admin/test-notify":
             notify("KidClock test", "Notifications are working. 👍", "bell", pi=True)
             return self.json({"ok": True})
@@ -1351,6 +1395,8 @@ class Handler(SimpleHTTPRequestHandler):
 if __name__ == "__main__":
     print(f"kidclock on :{PORT}, data={DATA}", flush=True)
     grocery.notify = notify
+    links.load, links.save, links.LOCK, links.me = load, save, LOCK, my_name
+    links.lan_ip, links.guarded = standalone.lan_ip, standalone.guarded
     standalone.load, standalone.save, standalone.LOCK = load, save, LOCK
     standalone.save_calibration = save_calibration
     if standalone.STANDALONE:

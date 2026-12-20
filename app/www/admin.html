@@ -80,7 +80,14 @@ label.upload { display: inline-block; margin: 10px 10px 0 0; padding: 10px 16px;
 .alarm-row .del { margin: 0; padding: 8px 12px; }
 .nets { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; max-width: 460px; }
 .nets button { margin: 0; background: var(--field); color: var(--text); border: 1px solid var(--line); text-align: left; display: flex; justify-content: space-between; gap: 10px; }
+.linkrow { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.linkrow button { margin: 0; background: transparent; color: var(--accent); border-color: var(--accent); }
 .nets button.sel { border-color: var(--accent); }
+.nudge { display: block; width: 100%; margin: 0 0 12px; text-align: left; border-radius: 18px; padding: 14px 18px; background: var(--card); color: var(--text); border: 2px solid var(--accent); }
+a { color: var(--accent); }
+.hw { display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; margin: 8px 0; font-size: 15px; }
+.hw dt { color: var(--muted); }
+.hw dd { margin: 0; }
 .toast { position: fixed; left: 50%; bottom: 22px; transform: translate(-50%, 90px); background: var(--text); color: var(--bg); border-radius: 99px; padding: 12px 22px; font-weight: 600; transition: transform .25s; z-index: 5; }
 .toast:empty { display: none; }
 .toast.in { transform: translate(-50%, 0); }
@@ -92,6 +99,8 @@ label.upload { display: inline-block; margin: 10px 10px 0 0; padding: 10px 16px;
 <body>
 <main>
   <section id="now" class="now"></section>
+  <p id="no-pin" class="muted" hidden>🔓 This page has no PIN, so anyone on your home network can open it. Set one under Advanced.</p>
+  <button id="nearby" class="nudge" hidden></button>
   <div class="grid">
     <details class="tile" data-t="note">
       <summary><span class="ic">💌</span><span class="tt"><b>Send a note</b><small id="h-note">Pops up on their screen</small></span></summary>
@@ -186,6 +195,24 @@ label.upload { display: inline-block; margin: 10px 10px 0 0; padding: 10px 16px;
         <h3>Touch</h3>
         <p class="muted">If taps land in the wrong place. Targets show up on the clock within 5 seconds.</p>
         <div id="touch"></div>
+        <h3>What's inside</h3>
+        <div id="hardware"><p class="muted">Looking…</p></div>
+      </div>
+    </details>
+    <details class="tile" data-t="links" id="links-card">
+      <summary><span class="ic">🔗</span><span class="tt"><b>Linked clocks</b><small id="h-links">Show every kid on one page</small></span></summary>
+      <div class="in">
+        <p class="muted">Link the clocks in your home and each parent page shows every kid. Each clock still works by itself.</p>
+        <div id="links" class="nets"></div>
+        <button id="find">Find clocks on this network</button><button class="secondary" id="by-address">Type an address</button>
+        <div id="found" class="nets"></div>
+        <form id="link-form" hidden>
+          <div id="link-addr-box"><label>Address, like <code>alex-clock.local</code></label><input id="link-addr" autocomplete="off" autocapitalize="off" spellcheck="false" style="max-width:460px"></div>
+          <label id="link-pin-label">That clock's parent PIN</label>
+          <input id="link-pin" type="password" inputmode="numeric" autocomplete="off" maxlength="8" style="max-width:200px"><br>
+          <button type="submit" id="link-go">Link</button>
+        </form>
+        <p id="link-msg"></p>
       </div>
     </details>
   </div>
@@ -230,7 +257,7 @@ function renderNow(d) {
   const [date, clock] = d.now.split("T"), t = mins(clock), [hm, ap] = time12(clock).split(" ");
   const day = new Date(date + "T12:00").toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
   let nights = 0;
-  const kids = Object.values(d.kids).map((k) => {
+  const people = everyone(), kids = people.map(({ k }) => {
     const s = k.settings, bed = mins(s.bedtime || "20:00"), wake = mins(s.wake || "07:00");
     const night = bed > wake ? t >= bed || t < wake : t >= bed && t < wake, left = (bed - t + 1440) % 1440;
     nights += night;
@@ -241,18 +268,34 @@ function renderNow(d) {
   });
   const hour = t / 60, el = document.getElementById("now");
   el.className = "now" + (nights && nights === kids.length || hour < 5 || hour >= 21 ? " night" : hour < 7.5 || hour >= 17 ? " low" : "");
-  el.innerHTML = `<div><div class="now-time">${hm}<small>${ap}</small></div><div class="now-date">${esc(day)}</div></div><div class="now-kids">${kids.join("")}${net ? `<div class="chips"><span class="chip">${esc(netText())}</span></div>` : ""}</div>`;
+  el.innerHTML = `<div><div class="now-time">${hm}<small>${ap}</small></div><div class="now-date">${esc(day)}</div></div><div class="now-kids">${kids.join("")}${net && !linked.length ? `<div class="chips"><span class="chip">${esc(netText())}</span></div>` : ""}${linked.filter((x) => !x.d).map((x) => `<div class="chips"><span class="chip">⚠️ ${esc(x.error)}</span></div>`).join("")}</div>`;
 }
 function whenText(today, at) {
   const days = Math.round((new Date(at.slice(0, 10) + "T12:00") - new Date(today + "T12:00")) / 864e5);
   return days === 0 ? "Today" : days === 1 ? "Tomorrow" : new Date(at).toLocaleDateString(undefined, { weekday: "long" });
 }
 const netText = () => (net.ssid ? `📶 ${net.ssid}` : net.wired ? "🔌 On a network cable" : "⚠️ Not online");
-let last = null;
-async function refreshNow() {
+let last = null, linked = [];  // this clock's data, and the linked clocks: {id, name, url, base, d (null if it isn't answering), error}
+async function fetchAll() {
   const r = await fetch("/api/admin").catch(() => null);
-  if (r?.ok) { last = await r.json(); renderNow(last); }
+  if (!r?.ok) return false;
+  last = await r.json();
+  const l = await fetch("/api/admin/links").then((r) => (r.ok ? r.json() : { links: [] })).catch(() => ({ links: [] }));
+  linked = await Promise.all((l.links || []).map(async (x) => {
+    const base = `/api/link/${x.id}`;
+    const r = await fetch(`${base}/api/admin`).catch(() => null), d = await r?.json().catch(() => null);
+    return { ...x, base, d: r?.ok ? d : null, error: r?.ok ? "" : d?.error || `${x.name} isn't answering.` };
+  }));
+  return true;
 }
+// Every kid on every clock: [{base, kid, k, src}]. A kid who has their own clock is shown from that clock,
+// not from a home server that still remembers them.
+function everyone() {
+  const all = [{ base: "", d: last, name: "" }, ...linked].filter((s) => s.d).flatMap((s) => Object.entries(s.d.kids).map(([kid, k]) => ({ base: s.base, kid, k, src: s })));
+  const key = (x) => x.k.name.trim().toLowerCase();
+  return all.filter((x) => x.src.d.standalone || !all.some((y) => y !== x && key(y) === key(x) && y.src.d.standalone));
+}
+async function refreshNow() { if (await fetchAll()) renderNow(last); }
 
 /* ---------- everything else ---------- */
 const opened = new Set();  // tiles stay open through a save
@@ -262,10 +305,11 @@ function tile(kid, id, icon, title, sub, body) {
 }
 
 async function load() {
-  const r = await fetch("/api/admin");
-  if (!r.ok) return;
-  const d = last = await r.json();
+  if (!await fetchAll()) return;
+  const d = last, people = everyone();
   renderNow(d);
+  renderLinks();
+  $("#no-pin").hidden = d.pin;
   $("#topic").textContent = d.ntfy_topic || "(not set)";
   $("#server").textContent = d.ntfy_server;
   $("#countdowns").value = d.countdowns || "";
@@ -273,23 +317,25 @@ async function load() {
   $("#discord-state").textContent = d.discord_set ? "✅ Discord is connected." : "Not connected yet.";
   $("#summary-time").value = d.summary_time || "";
   hint("notif", [d.discord_set && "Discord on", d.ntfy_topic && "ntfy on"].filter(Boolean).join(" · ") || "Not set up yet");
-  const names = Object.fromEntries(Object.entries(d.kids).map(([k, v]) => [k, v.name])), several = Object.keys(names).length > 1;
+  const names = Object.fromEntries(people.map((x) => [x.kid, x.k.name])), several = people.length > 1;
   kidNames = names;
-  $("#note-to").innerHTML = (several ? `<option value="all">Everyone</option>` : "") + Object.entries(names).map(([k, n]) => `<option value="${esc(k)}">${esc(n)}</option>`).join("");
-  $("#notes").innerHTML = d.notes.slice().reverse().map(n => {
+  $("#note-to").innerHTML = (several ? `<option value="all">Everyone</option>` : "") + people.map((x, i) => `<option value="${i}">${esc(x.k.name)}</option>`).join("");
+  const notes = [d, ...linked.map((x) => x.d).filter(Boolean)].flatMap((x) => x.notes).sort((a, b) => (a.at || "").localeCompare(b.at || "")).slice(-8);
+  $("#notes").innerHTML = notes.reverse().map(n => {
     const read = Object.entries(n.read || {}).map(([k, t]) => `${esc(names[k] || k)} ✓`).join(", ");
     return `<li>${esc(n.emoji)} ${esc(n.text)} <span class="muted">— ${esc(n.from)} → ${esc(n.to === "all" ? "Everyone" : names[n.to] || n.to)} · ${read || "not read yet"}</span></li>`;
   }).join("");
   const wrap = $("#kids"), touch = $("#touch");
   wrap.innerHTML = ""; touch.innerHTML = "";
-  for (const [kid, k] of Object.entries(d.kids)) {
+  for (const { base, kid, k, src } of people) {
+    const post_ = (url, body) => post(base + url, body);  // this kid's own clock
     const s = k.settings, on = (s.alarms || []).filter((a) => a.on).length;
     const done = k.today.filter(c => c.done).length;
     const stageName = { little: "little", kid: "kid", teen: "teen", adult: "grown-up" }[k.stage_now];
     const el = document.createElement("section");
     el.innerHTML = `
       <h2><span class="dot" style="background:${esc(s.color || "#999")}"></span>${esc(k.name)}
-        <span class="stat">🔥 ${k.stats.streak} day streak · ${k.stats.pet} · Lv ${k.stats.level}${k.stats.has_values ? ` · $${k.stats.allowance.toFixed(2)} this week` : ""}</span></h2>
+        <span class="stat">🔥 ${k.stats.streak} day streak · ${k.stats.pet} · Lv ${k.stats.level}${k.stats.has_values ? ` · $${k.stats.allowance.toFixed(2)} this week` : ""}${src.url ? ` · <a href="${esc(src.url)}/admin" target="_blank" rel="noopener">Wi-Fi, updates and PIN ↗</a>` : ""}</span></h2>
       <div class="grid">
       ${tile(kid, "alarms", "⏰", "Alarms &amp; bedtime", `${on ? `${on} alarm${on > 1 ? "s" : ""}` : "No alarms"} · bed ${time12(s.bedtime || "20:00")}`, `
         <div class="alarm-rows"></div>
@@ -356,10 +402,10 @@ async function load() {
     el.querySelectorAll(".tile").forEach((t) => t.addEventListener("toggle", () => (t.open ? opened.add(t.dataset.key) : opened.delete(t.dataset.key))));
     const cal = document.createElement("div");
     cal.innerHTML = `<button class="secondary">🎯 Calibrate ${esc(k.name)}'s screen</button><button class="secondary">Reset touch</button>`;
-    cal.children[0].addEventListener("click", async () => { await post("/api/admin/calibrate", { kid }); toast("Tap each target on the clock"); });
+    cal.children[0].addEventListener("click", async () => { await post_("/api/admin/calibrate", { kid }); toast("Tap each target on the clock"); });
     cal.children[1].addEventListener("click", async () => {
       if (!confirm("Reset touch calibration to the default?")) return;
-      await post("/api/admin/calibration/reset", { kid });
+      await post_("/api/admin/calibration/reset", { kid });
       toast("Reset. The screen restarts shortly");
     });
     touch.appendChild(cal);
@@ -370,17 +416,17 @@ async function load() {
     $('[name="stage"]', el).value = s.stage || "auto";
     for (const key of ["clock", "rewards", "background", "interest"]) $(`[name="${key}"]`, el).value = s[key] || $(`[name="${key}"] option`, el).value;
     el.querySelectorAll(".save").forEach((b) => b.addEventListener("click", async () => {
-      const al = await post("/api/admin/alarms", { kid, alarms: [...rows.children].map((r) => r.read()) });
+      const al = await post_("/api/admin/alarms", { kid, alarms: [...rows.children].map((r) => r.read()) });
       if (!al.ok) return toast(al.error || "Couldn't save the alarms");
-      await post("/api/admin/chores", { kid, text: $('[name="chores"]', el).value });
-      await post("/api/admin/quotes", { kid, text: $('[name="quotes"]', el).value });
+      await post_("/api/admin/chores", { kid, text: $('[name="chores"]', el).value });
+      await post_("/api/admin/quotes", { kid, text: $('[name="quotes"]', el).value });
       const pack = {};
       for (const line of $('[name="pack"]', el).value.split("\n")) {
         const [day, ...rest] = line.split(":");
         const d = day.trim().toLowerCase().slice(0, 3);
         if (rest.length && ["mon", "tue", "wed", "thu", "fri", "sat", "sun"].includes(d)) pack[d] = rest.join(":").trim();
       }
-      const r = await post("/api/admin/settings", {
+      const r = await post_("/api/admin/settings", {
         kid,
         bedtime: $('[name="bedtime"]', el).value,
         wake: $('[name="wake"]', el).value,
@@ -409,9 +455,9 @@ async function load() {
       toast(r.ok ? "Saved ✓ On the clock within a minute" : "Couldn't save. Try again.");
       load();
     }));
-    $("input[type=file]", el).addEventListener("change", (e) => upload(kid, [...e.target.files], el));
+    $("input[type=file]", el).addEventListener("change", (e) => upload(base, kid, [...e.target.files], el));
     wrap.appendChild(el);
-    loadPhotos(kid, el);
+    loadPhotos(base, kid, el);
   }
 }
 
@@ -430,17 +476,17 @@ function alarmRow(a) {
   return r;
 }
 
-async function loadPhotos(kid, el) {
-  const urls = await fetch(`/api/admin/photos?kid=${kid}`).then(r => r.json());
+async function loadPhotos(base, kid, el) {
+  const urls = await fetch(`${base}/api/admin/photos?kid=${kid}`).then(r => r.json());
   const grid = $(".photos", el);
   grid.innerHTML = urls.length ? "" : '<span class="muted">No photos uploaded yet.</span>';
   for (const url of urls) {
     const t = document.createElement("div");
     t.className = "thumb";
-    t.innerHTML = `<img loading="lazy" src="${esc(url)}" alt=""><button title="Remove">✕</button>`;
+    t.innerHTML = `<img loading="lazy" src="${esc(base + url)}" alt=""><button title="Remove">✕</button>`;
     $("button", t).addEventListener("click", async () => {
       if (!confirm("Remove this photo?")) return;
-      await post("/api/admin/photos/delete", { kid, url });
+      await post(base + "/api/admin/photos/delete", { kid, url });
       t.remove();
     });
     grid.appendChild(t);
@@ -457,27 +503,32 @@ async function shrink(file) {
   return new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.85));
 }
 
-async function upload(kid, files, el) {
+async function upload(base, kid, files, el) {
   const status = $(".up-status", el);
   let done = 0, failed = 0;
   for (const f of files) {
     status.textContent = `Uploading ${done + 1} of ${files.length}…`;
     try {
       const body = await shrink(f);
-      const r = await fetch(`/api/admin/photos/upload?kid=${kid}`, { method: "POST", body });
+      const r = await fetch(`${base}/api/admin/photos/upload?kid=${kid}`, { method: "POST", body });
       if (!r.ok) throw new Error(r.status);
       done++;
     } catch { failed++; }
   }
   status.textContent = `Added ${done} photo${done === 1 ? "" : "s"}${failed ? `, ${failed} failed` : ""} ✓`;
-  loadPhotos(kid, el);
+  loadPhotos(base, kid, el);
 }
 $("#send-note").addEventListener("click", async () => {
   const text = $("#note-text").value.trim();
   if (!text) return;
-  const r = await post("/api/admin/note", { to: $("#note-to").value, from: $("#note-from").value, emoji: $("#note-emoji").value, text });
-  $("#note-ok").textContent = r.ok ? "Sent ✓" : (r.error || "Not sent");
-  if (r.ok) { $("#note-text").value = ""; setTimeout(load, 500); }
+  const people = everyone(), to = $("#note-to").value, note = { from: $("#note-from").value, emoji: $("#note-emoji").value, text };
+  const failed = [];
+  for (const x of to === "all" ? people : [people[to]]) {
+    const r = await post(x.base + "/api/admin/note", { ...note, to: x.kid }).catch(() => ({}));
+    if (!r.ok) failed.push(x.k.name);
+  }
+  $("#note-ok").textContent = failed.length ? `Not sent to ${failed.join(" and ")}` : "Sent ✓";
+  if (!failed.length) { $("#note-text").value = ""; setTimeout(load, 500); }
 });
 $("#save-family").addEventListener("click", async () => {
   await post("/api/admin/family", { countdowns: $("#countdowns").value, calendar_ics: $("#calendar").value });
@@ -486,7 +537,7 @@ $("#save-family").addEventListener("click", async () => {
 $("#save-pin").addEventListener("click", async () => {
   const r = await post("/api/admin/pin", { pin: $("#pin").value });
   $("#pin-ok").textContent = r.ok ? "Saved ✓" : (r.error || "Not saved");
-  if (r.ok) $("#pin").value = "";
+  if (r.ok) { $("#pin").value = ""; load(); }  // a home server asks for its first PIN from now on
 });
 $("#save-discord").addEventListener("click", async () => {
   const r = await post("/api/admin/discord", { webhook: $("#discord").value.trim() });
@@ -511,14 +562,17 @@ $("#test").addEventListener("click", async () => {
   $("#test-ok").textContent = "Sent ✓";
 });
 let kidNames = {};
-async function loadGroc(d) {
-  d = d || await fetch("/api/grocery").then(r => r.json());
+async function loadGroc() {
+  const lists = await Promise.all([{ base: "" }, ...linked.filter((x) => x.d)].map(async (x) => ({ base: x.base, g: await fetch(x.base + "/api/grocery").then((r) => (r.ok ? r.json() : null)).catch(() => null) })));
+  if (!lists[0].g) return;
+  const d = { ...lists[0].g, items: lists.flatMap((l) => (l.g?.items || []).map((i) => ({ ...i, base: l.base }))) };
+  d.open = d.items.filter((i) => !i.got).length;
   hint("groc", d.open ? `${d.open} to get` : "Nothing on the list");
   const who = (by) => by.map(k => k === "parent" ? "you" : kidNames[k] || k).join(", ");
   $("#groc").innerHTML = d.items.map(i => `<li class="${i.got ? "done" : ""}" style="display:flex;align-items:center;gap:10px">
-      <input type="checkbox" data-got="${esc(i.id)}" ${i.got ? "checked" : ""} style="width:auto">
+      <input type="checkbox" data-base="${esc(i.base)}" data-got="${esc(i.id)}" ${i.got ? "checked" : ""} style="width:auto">
       <span>${esc(i.emoji)} ${i.got ? `<s>${esc(i.text)}</s>` : esc(i.text)} <span class="muted">· ${esc(who(i.by))}</span></span>
-      <button class="secondary" data-rm="${esc(i.id)}" style="margin:0 0 0 auto;padding:2px 10px">✕</button></li>`).join("")
+      <button class="secondary" data-base="${esc(i.base)}" data-rm="${esc(i.id)}" style="margin:0 0 0 auto;padding:2px 10px">✕</button></li>`).join("")
     || '<li class="muted">Nothing on the list.</li>';
   if (!loadGroc.init) {
     loadGroc.init = true;
@@ -526,11 +580,11 @@ async function loadGroc(d) {
     $("#groc-favs").value = d.favorites.map(f => `${f.emoji} | ${f.text}`).join("\n");
   }
 }
-const grocAct = async (body) => loadGroc(await post("/api/admin/grocery", body));
+const grocAct = async (body, base = "") => { await post(base + "/api/admin/grocery", body).catch(() => {}); loadGroc(); };
 $("#groc").addEventListener("click", (e) => {
   const t = e.target;
-  if (t.dataset.got) grocAct({ action: "got", id: t.dataset.got });
-  if (t.dataset.rm) grocAct({ action: "remove", id: t.dataset.rm });
+  if (t.dataset.got) grocAct({ action: "got", id: t.dataset.got }, t.dataset.base);
+  if (t.dataset.rm) grocAct({ action: "remove", id: t.dataset.rm }, t.dataset.base);
 });
 $("#groc-add-btn").addEventListener("click", async () => {
   const text = $("#groc-add").value.trim();
@@ -538,7 +592,7 @@ $("#groc-add-btn").addEventListener("click", async () => {
   await grocAct({ action: "add", text });
   $("#groc-add").value = "";
 });
-$("#groc-clear").addEventListener("click", () => grocAct({ action: "clear" }));
+$("#groc-clear").addEventListener("click", () => ["", ...linked.filter((x) => x.d).map((x) => x.base)].forEach((b) => grocAct({ action: "clear" }, b)));
 $("#groc-notify").addEventListener("change", (e) => post("/api/admin/grocery", { notify: e.target.checked }));
 $("#groc-save").addEventListener("click", async () => {
   const d = await post("/api/admin/grocery", { favorites: $("#groc-favs").value });
@@ -614,6 +668,69 @@ $("#update-now").addEventListener("click", async () => {
   $("#update-msg").textContent = r.message || "Checking…";
   setTimeout(loadClock, 15000);
 });
+/* ---------- linked clocks ---------- */
+const linkSay = (t, bad) => { $("#link-msg").textContent = t; $("#link-msg").className = bad ? "bad" : ""; };
+let target = null;
+function renderLinks() {
+  hint("links", linked.length ? linked.map((x) => x.name).join(", ") : "Show every kid on one page");
+  $("#links").innerHTML = "";
+  for (const x of linked) {
+    const row = document.createElement("div");
+    row.className = "linkrow";
+    row.innerHTML = `<span>${x.d ? "✅" : "⚠️"} <b>${esc(x.name)}</b> <a href="${esc(x.url)}/admin" target="_blank" rel="noopener">open its page ↗</a></span><button class="secondary">Unlink</button>`;
+    row.querySelector("button").addEventListener("click", async () => {
+      if (!confirm(`Unlink ${x.name}? Nothing on it changes.`)) return;
+      await post("/api/admin/links/remove", { id: x.id });
+      toast("Unlinked"); await load(); loadGroc();
+    });
+    $("#links").appendChild(row);
+  }
+}
+function pickClock(c) {
+  target = c; linkSay("");
+  $("#link-addr-box").hidden = !!c; $("#link-form").hidden = false;
+  $("#link-pin-label").textContent = c ? `Parent PIN for ${c.name}` : "That clock's parent PIN";
+  (c ? $("#link-pin") : $("#link-addr")).focus();
+}
+async function findClocks(fresh) {
+  const list = await fetch(`/api/admin/links/nearby${fresh ? "?fresh=1" : ""}`).then((r) => (r.ok ? r.json() : [])).catch(() => []);
+  $("#found").innerHTML = "";
+  for (const c of list) {
+    const b = document.createElement("button");
+    b.innerHTML = `<span>${esc(c.name)}</span><span class="muted">${esc(c.url.replace("http://", "").replace(":8790", ""))}</span>`;
+    b.addEventListener("click", () => pickClock(c));
+    $("#found").appendChild(b);
+  }
+  $("#nearby").hidden = !list.length;
+  if (list.length) $("#nearby").textContent = `🔗 Found ${list.map((c) => c.name).join(" and ")} on your network. Show every kid on this page?`;
+  return list;
+}
+async function loadHardware() {
+  const rows = await Promise.all(everyone().map(async (x) => ({ name: x.k.name, h: await fetch(`${x.base}/api/admin/hardware?kid=${x.kid}`).then((r) => (r.ok ? r.json() : null)).catch(() => null) })));
+  $("#hardware").innerHTML = rows.map(({ name, h }) => `<p><b>${esc(name)}</b></p>` + (h?.lines
+    ? `<dl class="hw">${h.lines.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join("")}</dl>${h.notes.map((n) => `<p class="muted">💡 ${esc(n)}</p>`).join("")}`
+    : '<p class="muted">Not answering, or it needs an update first.</p>')).join("");
+}
+document.querySelector('[data-t="adv"]').addEventListener("toggle", (e) => e.target.open && loadHardware());
+$("#nearby").addEventListener("click", () => { $("#links-card").open = true; $("#links-card").scrollIntoView({ behavior: "smooth" }); });
+$("#find").addEventListener("click", async () => {
+  $("#link-form").hidden = true; linkSay("Looking around your network…"); $("#find").disabled = true;
+  const list = await findClocks(true);
+  $("#find").disabled = false;
+  linkSay(list.length ? "Tap the one to link." : "No other clocks found. They need to be on, set up, up to date, and on the same network.", !list.length);
+});
+$("#by-address").addEventListener("click", () => pickClock(null));
+$("#link-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  $("#link-go").disabled = true; linkSay("Linking…");
+  const r = await post("/api/admin/links/add", { address: target ? target.url : $("#link-addr").value, pin: $("#link-pin").value }).catch(() => ({}));
+  $("#link-go").disabled = false;
+  if (!r.ok) return linkSay(r.error || "That didn't work. Try again.", true);
+  $("#link-pin").value = ""; $("#link-form").hidden = true;
+  await load(); await findClocks(); loadGroc();
+  linkSay(`Linked with ${r.name} ✓ Its own page shows every kid now too.`);
+});
+setTimeout(() => last && findClocks(), 2500);
 loadNet();
 setInterval(refreshNow, 60 * 1000);
 loadClock();
