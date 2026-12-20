@@ -80,4 +80,9 @@ The `kid` account has no password and SSH is off. To get a shell, plug in a keyb
 Ctrl+Alt+F2 after setting a password from the card (Raspberry Pi OS's `userconf.txt`), or
 turn on SSH with Imager's customisation when you flash.
 
-Not in the image yet: Plex music and cartoons (they need Plexamp, which needs a Plex server).
+Music and cartoons from your own Plex server aren't in the image, so a clock without Plex stays
+small. On the parent page, **This home → Music & cartoons → Connect Plex** signs in with a code at
+plex.tv/link. Cartoons work from there. **Turn music on** downloads Plexamp headless and the Node it
+needs (about 40 MB, 150 MB on the card) into `~/kidclock`, signs it in with a claim code from the
+same account, and runs it as the `kid` user's `kidclock-plexamp.service` on port 32500. No root,
+and Plexamp on a clock needs Plex Pass.

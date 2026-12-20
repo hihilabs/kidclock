@@ -22,6 +22,7 @@ from urllib.parse import urlparse, parse_qs
 import alarms
 import grocery
 import links
+import music
 import standalone
 
 DATA = os.environ.get("KIDCLOCK_DATA", "/data")
@@ -158,7 +159,8 @@ def kid_token(kid):
     tok, at = KID_TOKENS.get(kid, (None, 0))
     if tok and time.time() - at < 6 * 3600:
         return tok
-    name = load("config.json", {}).get("kids", {}).get(kid, {}).get("name", kid).lower()
+    k = load("config.json", {}).get("kids", {}).get(kid, {})
+    name = (k.get("plex_user") or k.get("name", kid)).lower()  # a standalone clock can pick the profile
     for u in plex("https://plex.tv/api/v2/home/users")["users"]:
         if u["title"].lower() == name:
             tok = plex(f"https://plex.tv/api/v2/home/users/{u['uuid']}/switch", method="POST")["authToken"]
@@ -197,6 +199,14 @@ def refresh_playlists():
             print(f"playlists: {kid} {[i['title'] for i in items]}", flush=True)
         except Exception as e:
             print(f"playlists: {kid} failed: {e}", flush=True)
+
+
+def plex_changed():
+    """Plex sign-in, profile or player changed on a standalone clock: forget cached tokens and look again."""
+    KID_TOKENS.clear()
+    SERVER_TOKENS.clear()
+    SHOW_CACHE.clear()
+    threading.Thread(target=refresh_playlists, daemon=True).start()
 
 
 def playlist_loop():
@@ -950,6 +960,8 @@ class Handler(SimpleHTTPRequestHandler):
             return standalone.redirect(self, f"{HUB}/admin")
         if standalone.handle_get(self, u, q):
             return
+        if music.handle_get(self, u, q, self.json):
+            return
         if u.path.startswith("/api/link/"):
             return links.relay(self, "GET", self.path)
         if u.path.startswith("/api/admin/links") and links.handle(self, "GET", u, q):
@@ -1029,6 +1041,7 @@ class Handler(SimpleHTTPRequestHandler):
                 kids[k]["stats"] = stats(k)
                 kids[k]["cartoon_minutes_today"] = cartoon_used(k) // 60
             return self.json({"standalone": standalone.STANDALONE, "pin": standalone.guarded(), "now": datetime.now().strftime("%Y-%m-%dT%H:%M"),
+                              "plex": bool(load("secrets.json", {}).get("plex_token")),
                               "discord_set": bool(load("secrets.json", {}).get("discord_webhook")),
                               "summary_time": cfg.get("summary_time", "19:30"),
                               "kids": kids, "countdowns": cds, "calendar_ics": cfg.get("calendar_ics", ""),
@@ -1153,6 +1166,8 @@ class Handler(SimpleHTTPRequestHandler):
         except ValueError:
             return self.json({"error": "bad json"}, 400)
         if standalone.handle_post(self, u, data):
+            return
+        if music.handle_post(self, u, data, self.json):
             return
         if u.path.startswith("/api/admin/links/") and links.handle(self, "POST", u, data=data, client=self.client_address[0].replace("::ffff:", "")):
             return
@@ -1399,6 +1414,8 @@ if __name__ == "__main__":
     links.lan_ip, links.guarded = standalone.lan_ip, standalone.guarded
     standalone.load, standalone.save, standalone.LOCK = load, save, LOCK
     standalone.save_calibration = save_calibration
+    music.load, music.save, music.LOCK = load, save, LOCK
+    music.first_kid, music.on_change = standalone.first_kid, plex_changed
     if standalone.STANDALONE:
         print("standalone: this clock is its own hub", flush=True)
         threading.Thread(target=standalone.town_loop, daemon=True).start()

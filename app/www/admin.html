@@ -160,6 +160,28 @@ a { color: var(--accent); }
         <p id="net-msg"></p>
       </div>
     </details>
+    <details class="tile" data-t="plex" id="plex-card" hidden>
+      <summary><span class="ic">🎵</span><span class="tt"><b>Music &amp; cartoons</b><small id="h-plex"></small></span></summary>
+      <div class="in">
+        <p class="muted">Music and cartoons come from your own Plex server. Sign in once and this clock finds it.</p>
+        <div id="plex-info"></div>
+        <div id="plex-connect"><button id="plex-go">Connect Plex</button><p id="plex-code"></p></div>
+        <div id="plex-more" hidden>
+          <div id="plex-server-box" hidden><label>Plex server</label><select id="plex-server" style="max-width:460px"></select></div>
+          <label>Plex profile for <span id="plex-kid"></span></label>
+          <select id="plex-user" style="max-width:460px"></select>
+          <p class="muted">Playlists shared with this profile show up behind 🎵. Cartoons play as this profile, so its limits apply and its watched marks stay right.</p>
+          <h3>Music on this clock</h3>
+          <p class="muted">Puts Plexamp on the clock: a one-time download of about 40 MB (150 MB on the card). Plexamp on a clock needs Plex Pass. Bluetooth speakers work too.</p>
+          <button id="plex-on">Turn music on</button><button class="secondary" id="plex-off">Turn music off</button>
+          <p id="plex-player-msg"></p>
+          <h3>Cartoons</h3>
+          <p class="muted">Turn them on in the kid's 📺 Cartoons &amp; music tile, with the hours and minutes a day. They play shows tagged Animation that the profile can see.</p>
+          <button class="secondary" id="plex-disconnect">Disconnect Plex</button>
+        </div>
+        <p id="plex-msg"></p>
+      </div>
+    </details>
     <details class="tile" data-t="notif">
       <summary><span class="ic">🔔</span><span class="tt"><b>Notifications</b><small id="h-notif"></small></span></summary>
       <div class="in">
@@ -388,7 +410,7 @@ async function load() {
         <label>Pack for school: one per line, <code>mon: PE clothes</code></label>
         <textarea name="pack" class="short" placeholder="mon: PE clothes&#10;wed: Library book">${esc(Object.entries(s.school?.pack || {}).map(([d, v]) => `${d}: ${v}`).join("\n"))}</textarea>`)}
       ${tile(kid, "tv", "📺", "Cartoons &amp; music", s.cartoons?.enabled === false ? "Cartoons off" : `${k.cartoon_minutes_today} of ${s.cartoons?.minutes ?? 60} min today`, `
-        <p class="muted">These play from your own Plex server.</p>
+        <p class="muted">These play from your own Plex server.${src.d?.standalone && !src.d?.plex ? " Connect Plex first, under This home → Music &amp; cartoons." : ""}</p>
         <label class="check"><input type="checkbox" name="tv_on" ${s.cartoons?.enabled === false ? "" : "checked"}> Cartoons on</label>
         <div class="row">
           <div><label>Minutes a day</label><input type="number" name="tv_min" min="0" max="300" step="5" value="${esc(s.cartoons?.minutes ?? 60)}"></div>
@@ -668,6 +690,66 @@ $("#update-now").addEventListener("click", async () => {
   $("#update-msg").textContent = r.message || "Checking…";
   setTimeout(loadClock, 15000);
 });
+/* ---------- a standalone clock: Plex for music and cartoons (these only answer there) ---------- */
+let plexTimer = null;
+const plexSay = (t, bad) => { $("#plex-msg").textContent = t; $("#plex-msg").className = bad ? "bad" : ""; };
+async function loadPlex() {
+  const r = await fetch("/api/admin/plex").catch(() => null);
+  if (!r || !r.ok) return;
+  const p = await r.json(), pl = p.player;
+  $("#plex-card").hidden = false;
+  hint("plex", p.connected ? [p.server, pl.on ? "music on" : "music off"].filter(Boolean).join(" · ") : "Not connected");
+  $("#plex-info").innerHTML = p.connected ? `<p>Connected to <b>${esc(p.server)}</b>${p.account ? ` as ${esc(p.account)}` : ""} ✓</p>` : "";
+  $("#plex-connect").hidden = p.connected; $("#plex-more").hidden = !p.connected;
+  const code = !p.connected && p.signin?.code && !p.signin.error;
+  $("#plex-code").innerHTML = code ? `On a phone or computer, open <a href="https://plex.tv/link" target="_blank" rel="noopener">plex.tv/link</a>, sign in, and type <b style="font-size:22px;letter-spacing:3px">${esc(p.signin.code)}</b>. This page moves on by itself.` : "";
+  if (p.signin?.error) plexSay(p.signin.error, true);
+  if (p.connected) {
+    $("#plex-server-box").hidden = p.servers.length < 2;
+    $("#plex-server").innerHTML = p.servers.map((x) => `<option value="${esc(x.id)}" ${x.id === p.server_id ? "selected" : ""}>${esc(x.name)}</option>`).join("");
+    $("#plex-kid").textContent = p.kid_name || "the kid";
+    $("#plex-user").innerHTML = `<option value="">The one named ${esc(p.kid_name || "like the kid")}</option>` +
+      p.home_users.map((n) => `<option ${n === p.plex_user ? "selected" : ""}>${esc(n)}</option>`).join("");
+    $("#plex-on").hidden = pl.on || pl.busy; $("#plex-off").hidden = !pl.on || pl.busy;
+    $("#plex-on").textContent = pl.installed ? "Turn music on" : "Put Plexamp on the clock";
+    const m = $("#plex-player-msg");
+    m.className = pl.state === "error" || pl.answering === false ? "bad" : "";
+    m.textContent = pl.busy || pl.state === "error" ? pl.message
+      : pl.on ? (pl.answering === false ? "The player isn't answering. Turn music off and on again." : pl.message || `Music is on${pl.version ? ` (Plexamp ${pl.version})` : ""} ✓`) : "";
+  }
+  clearTimeout(plexTimer);
+  if (code || pl.busy) plexTimer = setTimeout(loadPlex, 3000);
+  else if (pl.state === "on" && pl.message) load();  // the kid's 🎵 button comes on
+}
+$("#plex-go").addEventListener("click", async () => {
+  plexSay("");
+  const r = await post("/api/admin/plex/connect", {}).catch(() => ({ error: "The clock didn't answer." }));
+  if (r.error) return plexSay(r.error, true);
+  loadPlex();
+});
+$("#plex-server").addEventListener("change", async (e) => {
+  plexSay("Switching servers…");
+  const r = await post("/api/admin/plex/server", { id: e.target.value });
+  plexSay(r.error || "Switched ✓", !!r.error); loadPlex();
+});
+$("#plex-user").addEventListener("change", async (e) => {
+  const r = await post("/api/admin/plex/kid-user", { user: e.target.value });
+  plexSay(r.error || "Saved ✓", !!r.error);
+});
+$("#plex-on").addEventListener("click", async () => {
+  const r = await post("/api/admin/plex/player", { on: true });
+  if (r.error) return plexSay(r.error, true);
+  plexSay(""); loadPlex();
+});
+$("#plex-off").addEventListener("click", async () => {
+  const r = await post("/api/admin/plex/player", { on: false });
+  plexSay(r.error || "Music is off. Turning it back on is quick.", !!r.error); loadPlex(); load();
+});
+$("#plex-disconnect").addEventListener("click", async () => {
+  if (!confirm("Disconnect Plex? Music and cartoons stop on this clock until you connect again.")) return;
+  const r = await post("/api/admin/plex/disconnect", {});
+  plexSay(r.error || "Disconnected", !!r.error); loadPlex(); load();
+});
 /* ---------- linked clocks ---------- */
 const linkSay = (t, bad) => { $("#link-msg").textContent = t; $("#link-msg").className = bad ? "bad" : ""; };
 let target = null;
@@ -732,6 +814,7 @@ $("#link-form").addEventListener("submit", async (e) => {
 });
 setTimeout(() => last && findClocks(), 2500);
 loadNet();
+loadPlex();
 setInterval(refreshNow, 60 * 1000);
 loadClock();
 setInterval(() => loadGroc(), 60 * 1000);
