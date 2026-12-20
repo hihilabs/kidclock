@@ -33,7 +33,7 @@ LOOKED = {}  # link id -> when we last searched for a clock that stopped answeri
 DOWN = {}    # link id -> don't bother it again until then, so a clock that's off can't slow the page
 
 # Filled in by server.py
-load = save = me = lan_ip = guarded = None
+load = save = me = lan_ip = guarded = notify = notifies = None
 LOCK = None
 
 
@@ -181,6 +181,7 @@ def add(address, pin):
         return 400, {"error": d.get("error") or "That clock needs an update first."}
     with LOCK:
         store([x for x in links() if x["id"] != other["id"]] + [{"id": other["id"], "name": other["name"], "url": other["url"], "out": d["token"], "in": mine}])
+    threading.Thread(target=check_talkers, daemon=True).start()
     return 200, {"ok": True, "name": other["name"]}
 
 
@@ -198,7 +199,63 @@ def accept(data, client):
     mine = secrets.token_urlsafe(24)
     with LOCK:
         store([x for x in links() if x["id"] != cid] + [{"id": cid, "name": other["name"], "url": other["url"], "out": tok, "in": mine}])
+    threading.Timer(3, check_talkers).start()  # once the other side has stored its half
     return 200, {"ok": True, "token": mine}
+
+
+def talker():
+    """A linked clock that can reach the parents' phones, for a clock with no notifications of its own."""
+    return next((x for x in links() if x.get("notifies")), None)
+
+
+def say(title, message, tags):
+    """Send a notification through a linked clock. True if one took it."""
+    for row in links():
+        if not row.get("notifies"):
+            continue
+        try:
+            code, d, _ = ask(row["url"] + "/api/admin/links/say", {"title": title, "message": message, "tags": tags}, token=row["out"], timeout=8)
+            if code == 200 and d.get("ok"):
+                return True
+        except Exception as e:
+            print(f"{row['name']} didn't take a notification:", e, flush=True)
+            find_again(row["id"])
+    return False
+
+
+def check_talkers():
+    """Which linked clocks have notifications set up? Kept with the link, so the screen knows without asking."""
+    new = {}
+    for row in links():
+        try:
+            code, d, _ = ask(row["url"] + "/api/admin/links", token=row["out"])
+            if code == 200:
+                new[row["id"]] = bool(d.get("notifies"))
+        except Exception:
+            pass  # off for now: keep what we knew
+    if any(x.get("notifies") != new[x["id"]] for x in links() if x["id"] in new):
+        with LOCK:
+            store([{**x, "notifies": new.get(x["id"], x.get("notifies", False))} for x in links()])
+
+
+def talkers_loop():
+    while True:
+        if links():
+            check_talkers()
+        time.sleep(300)
+
+
+def linked_kids():
+    """[(clock's link, that clock's /api/admin answer)] for the evening summary; clocks that are off are left out."""
+    out = []
+    for row in links():
+        try:
+            code, d, _ = ask(row["url"] + "/api/admin", token=row["out"])
+            if code == 200:
+                out.append((row, d))
+        except Exception:
+            pass
+    return out
 
 
 def drop(cid, tell=True):
@@ -263,7 +320,7 @@ def relay(h, method, path):
 def handle(h, method, u, q=None, data=None, client=""):
     """Returns True if this module answered. The caller has already checked the parent PIN."""
     if method == "GET" and u.path == "/api/admin/links":
-        h.json({"links": [{k: x[k] for k in ("id", "name", "url")} for x in links()], "pin": guarded()})
+        h.json({"links": [{k: x[k] for k in ("id", "name", "url")} for x in links()], "pin": guarded(), "notifies": notifies()})
     elif method == "GET" and u.path == "/api/admin/links/nearby":
         h.json(nearby(h.headers.get("Host") or "", fresh=q.get("fresh") == "1"))
     elif method == "POST" and u.path == "/api/admin/links/add":
@@ -272,6 +329,10 @@ def handle(h, method, u, q=None, data=None, client=""):
     elif method == "POST" and u.path == "/api/admin/links/accept":
         code, d = accept(data, client)
         h.json(d, code)
+    elif method == "POST" and u.path == "/api/admin/links/say":  # a linked clock has news for the parents
+        if notifies():
+            notify(str(data.get("title", ""))[:100], str(data.get("message", ""))[:1500], re.sub(r"[^a-z_,]", "", str(data.get("tags", "")))[:60] or "bell")
+        h.json({"ok": notifies()})
     elif method == "POST" and u.path == "/api/admin/links/remove":
         drop(str(data.get("id", "")))
         h.json({"ok": True})
