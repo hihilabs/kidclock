@@ -132,6 +132,8 @@ Integrations → Webhooks → New Webhook → Copy Webhook URL), and/or set an
 since anyone who knows a public ntfy topic can read it). You get a note when chores are done and an
 evening summary.
 
+Linked clocks share this: a clock with no notifications of its own sends its news through one that has them.
+
 **Photos.** Upload photos per kid on the parent page, or paste a shared Google Photos album link.
 
 **Music (Plex + Plexamp).** Fill in `data/secrets.json`:

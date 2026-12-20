@@ -163,6 +163,7 @@ a { color: var(--accent); }
     <details class="tile" data-t="notif">
       <summary><span class="ic">🔔</span><span class="tt"><b>Notifications</b><small id="h-notif"></small></span></summary>
       <div class="in">
+        <p id="via" hidden></p>
         <h3>ntfy app</h3>
         <p class="muted">Install the <b>ntfy</b> app and subscribe to this topic on server <code id="server"></code>:</p>
         <p><code id="topic"></code></p>
@@ -316,7 +317,9 @@ async function load() {
   $("#calendar").value = d.calendar_ics || "";
   $("#discord-state").textContent = d.discord_set ? "✅ Discord is connected." : "Not connected yet.";
   $("#summary-time").value = d.summary_time || "";
-  hint("notif", [d.discord_set && "Discord on", d.ntfy_topic && "ntfy on"].filter(Boolean).join(" · ") || "Not set up yet");
+  hint("notif", [d.discord_set && "Discord on", d.ntfy_topic && "ntfy on"].filter(Boolean).join(" · ") || (d.via ? `Sent through ${d.via}` : "Not set up yet"));
+  $("#via").hidden = !d.via;
+  $("#via").textContent = d.via ? `✅ Nothing to do here: this clock's news goes out through ${d.via}. Set something up below only if you want this clock to send its own.` : "";
   const names = Object.fromEntries(people.map((x) => [x.kid, x.k.name])), several = people.length > 1;
   kidNames = names;
   $("#note-to").innerHTML = (several ? `<option value="all">Everyone</option>` : "") + people.map((x, i) => `<option value="${i}">${esc(x.k.name)}</option>`).join("");

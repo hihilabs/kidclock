@@ -69,10 +69,18 @@ def due_today(chore):
     return "weekday" not in days and "weekend" not in days
 
 
+def notifies():
+    """Does this clock have notifications of its own (ntfy or Discord)?"""
+    return bool(load("config.json", {}).get("ntfy_topic") or load("secrets.json", {}).get("discord_webhook"))
+
+
 def notify(title, message, tags="white_check_mark", pi=False):
     """ntfy push plus the family Discord channel (webhook in secrets.json). On a Pi only events
     the Pi owns are sent (pi=True: chores done, kid messages); the hub sends the rest."""
     if HUB and not pi:
+        return
+    if not notifies() and links.talker():  # none set up here, but a linked clock has them
+        threading.Thread(target=links.say, args=(title, message, tags), daemon=True).start()
         return
     cfg = load("config.json", {})
     reqs = []
@@ -836,17 +844,22 @@ def sync_loop():
 
 # ---------- evening chore summary (hub only), to ntfy and Discord ----------
 def summary_text():
-    cfg, state = load("config.json", {}), load("state.json", {}).get(today(), {})
-    lines = []
-    for kid, k in cfg.get("kids", {}).items():
-        if (k.get("features") or {}).get("chores") is False:
-            continue
-        due = [c for c in load("chores.json", {}).get(kid, []) if due_today(c)]
-        if not due:
-            continue
-        done = state.get(kid, {})
-        left = [c["label"] for c in due if c["id"] not in done]
+    """Today's chores, one line per kid. Kids on linked clocks that send their news through this one are
+    in it too, from their own clock (not from what an old home server setup remembers about them)."""
+    rows = []  # (name, settings, today's chores)
+    elsewhere = {x["name"] for x in links.links()}
+    for kid, k in load("config.json", {}).get("kids", {}).items():
         name = k.get("name", kid.title())
+        if f"{name}'s clock" not in elsewhere:
+            rows.append((name, k, chores_for(kid)))
+    for row, d in links.linked_kids():
+        if not d.get("discord_set") and not d.get("ntfy_topic") and d.get("standalone"):
+            rows += [(k["name"], k.get("settings", {}), k.get("today", [])) for k in d.get("kids", {}).values()]
+    lines = []
+    for name, k, due in rows:
+        if (k.get("features") or {}).get("chores") is False or not due:
+            continue
+        left = [c["label"] for c in due if not c["done"]]
         lines.append(f"✅ {name}: all {len(due)} done" if not left
                      else f"⬜ {name}: {len(due) - len(left)}/{len(due)}, still to do: {', '.join(left)}")
     return "\n".join(lines)
@@ -866,6 +879,8 @@ def summary_loop():
                     continue
                 day["_summary"] = True
                 save("state.json", state)
+            if not notifies() and links.talker():
+                continue  # the linked clock that sends our news puts our kids in its own summary
             text = summary_text()
             if text:
                 notify("Chores today", text, "clipboard")
@@ -970,7 +985,7 @@ class Handler(SimpleHTTPRequestHandler):
             kid = dict(cfg.get("kids", {}).get(q.get("kid", ""), {}))
             kid.update(stage_now=alarms.stage_of(kid), light=alarms.light(kid))
             return self.json({"lat": cfg.get("lat"), "lon": cfg.get("lon"), "kid": kid,
-                              "can_message": bool(cfg.get("ntfy_topic") or load("secrets.json", {}).get("discord_webhook")),
+                              "can_message": notifies() or bool(links.talker()),
                               "admin_url": f"{HUB}/admin" if HUB else None, "local": bool(HUB),
                               "hub_ok": HUB_UP["ok"] if HUB else True, **standalone.config_extra(self)})
         if u.path == "/api/photos":
@@ -1028,7 +1043,7 @@ class Handler(SimpleHTTPRequestHandler):
                 kids[k]["quotes"] = "\n".join(load("quotes.json", {}).get(k, []))
                 kids[k]["stats"] = stats(k)
                 kids[k]["cartoon_minutes_today"] = cartoon_used(k) // 60
-            return self.json({"standalone": standalone.STANDALONE, "pin": standalone.guarded(), "now": datetime.now().strftime("%Y-%m-%dT%H:%M"),
+            return self.json({"via": (links.talker() or {}).get("name") if not notifies() else None, "standalone": standalone.STANDALONE, "pin": standalone.guarded(), "now": datetime.now().strftime("%Y-%m-%dT%H:%M"),
                               "discord_set": bool(load("secrets.json", {}).get("discord_webhook")),
                               "summary_time": cfg.get("summary_time", "19:30"),
                               "kids": kids, "countdowns": cds, "calendar_ics": cfg.get("calendar_ics", ""),
@@ -1397,6 +1412,9 @@ if __name__ == "__main__":
     grocery.notify = notify
     links.load, links.save, links.LOCK, links.me = load, save, LOCK, my_name
     links.lan_ip, links.guarded = standalone.lan_ip, standalone.guarded
+    links.notify, links.notifies = notify, notifies
+    if not HUB:
+        threading.Thread(target=links.talkers_loop, daemon=True).start()
     standalone.load, standalone.save, standalone.LOCK = load, save, LOCK
     standalone.save_calibration = save_calibration
     if standalone.STANDALONE:
