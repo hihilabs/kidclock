@@ -149,8 +149,8 @@ Install Plexamp headless on each Pi (it needs **Node 20**; Node 22 fails with "M
 self-register") and set the kid's `player` to `http://<pi-address>:32500` in `data/config.json`.
 Playlists you share with a kid's Plex Home profile show up behind the 🎵 button.
 
-**Standalone clocks** need none of the above: on the clock's parent page, **This home → Music &
-cartoons** signs in to Plex with a code, picks the kid's Plex profile, and puts Plexamp on the clock
+**Standalone clocks** need none of the above: on the clock's parent page, **This home → Plex &
+music player** signs in to Plex with a code, picks the kid's Plex profile, and puts Plexamp on the clock
 with one button.
 
 **Cartoons.** With Plex set up, the 📺 button plays shows tagged Animation that the kid's Plex profile

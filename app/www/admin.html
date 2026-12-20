@@ -92,6 +92,10 @@ pre { background: var(--field); border: 1px solid var(--line); border-radius: 10
 .toast { position: fixed; left: 50%; bottom: 22px; transform: translate(-50%, 90px); background: var(--text); color: var(--bg); border-radius: 99px; padding: 12px 22px; font-weight: 600; transition: transform .25s; z-index: 5; }
 .toast:empty { display: none; }
 .toast.in { transform: translate(-50%, 0); }
+.whoami { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin: 0 0 12px; padding: 12px 18px; border-radius: 16px; background: var(--card); border: 1px solid var(--line); border-left: 10px solid var(--who, var(--accent)); }
+.whoami b { font-size: 20px; }
+.whoami .muted { flex: 1; }
+.from { font-size: 13px; font-weight: 600; padding: 2px 10px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); }
 #login { position: fixed; inset: 0; background: var(--bg); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 10; }
 #login form { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 20px; width: 100%; max-width: 340px; }
 #login h2 { margin: 0 0 8px; }
@@ -99,6 +103,7 @@ pre { background: var(--field); border: 1px solid var(--line); border-radius: 10
 </head>
 <body>
 <main>
+  <div id="whoami" class="whoami" hidden></div>
   <section id="now" class="now"></section>
   <p id="no-pin" class="muted" hidden>🔓 This page has no PIN, so anyone on your home network can open it. Set one under Advanced.</p>
   <button id="nearby" class="nudge" hidden></button>
@@ -164,7 +169,7 @@ pre { background: var(--field); border: 1px solid var(--line); border-radius: 10
       </div>
     </details>
     <details class="tile" data-t="plex" id="plex-card" hidden>
-      <summary><span class="ic">🎵</span><span class="tt"><b>Music &amp; cartoons</b><small id="h-plex"></small></span></summary>
+      <summary><span class="ic">🎵</span><span class="tt"><b>Plex &amp; music player</b><small id="h-plex"></small></span></summary>
       <div class="in">
         <p class="muted">Music and cartoons come from your own Plex server. Sign in once and this clock finds it.</p>
         <div id="plex-info"></div>
@@ -179,7 +184,7 @@ pre { background: var(--field); border: 1px solid var(--line); border-radius: 10
           <button id="plex-on">Turn music on</button><button class="secondary" id="plex-off">Turn music off</button>
           <p id="plex-player-msg"></p>
           <h3>Cartoons</h3>
-          <p class="muted">Turn them on in the kid's 📺 Cartoons &amp; music tile, with the hours and minutes a day. They play shows tagged Animation that the profile can see.</p>
+          <p class="muted">Turn them on in the kid's 📺 Cartoon time tile, with the hours and minutes a day. They play shows tagged Animation that the profile can see.</p>
           <button class="secondary" id="plex-disconnect">Disconnect Plex</button>
         </div>
         <p id="plex-msg"></p>
@@ -327,7 +332,23 @@ async function fetchAll() {
 function everyone() {
   const all = [{ base: "", d: last, name: "" }, ...linked].filter((s) => s.d).flatMap((s) => Object.entries(s.d.kids).map(([kid, k]) => ({ base: s.base, kid, k, src: s })));
   const key = (x) => x.k.name.trim().toLowerCase();
-  return all.filter((x) => x.src.d.standalone || !all.some((y) => y !== x && key(y) === key(x) && y.src.d.standalone));
+  // The same order on every page (the home server's and each clock's own): by name.
+  return all.filter((x) => x.src.d.standalone || !all.some((y) => y !== x && key(y) === key(x) && y.src.d.standalone))
+    .sort((a, b) => key(a).localeCompare(key(b)) || a.kid.localeCompare(b.kid));
+}
+/* ---------- which device this page belongs to: the home server and each clock's page look alike ---------- */
+let me = null;  // {name, version} from /api/clock
+async function loadWho() {
+  me = me || await fetch("/api/clock").then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  if (!me || !last) return;
+  const home = !last.standalone, own = everyone().find((x) => !x.base);
+  const el = $("#whoami");
+  el.style.setProperty("--who", home ? "#2ec4b6" : own?.k.settings.color || "var(--accent)");
+  el.innerHTML = `<span>${home ? "🏠" : "⏰"}</span><b>${esc(home ? "Home server" : me.name)}</b><span class="muted">${home
+    ? "This page is the home server's. Each standalone clock has its own page too."
+    : "This page is this clock's own. Its Wi-Fi, Plex and updates are set here."} <code>${esc(location.host)}</code></span>`;
+  el.hidden = false;
+  document.title = `${home ? "Home server" : me.name} · Parent page`;
 }
 async function refreshNow() { if (await fetchAll()) renderNow(last); }
 
@@ -342,6 +363,7 @@ async function load() {
   if (!await fetchAll()) return;
   const d = last, people = everyone();
   renderNow(d);
+  await loadWho();
   renderLinks();
   $("#no-pin").hidden = d.pin;
   $("#topic").textContent = d.ntfy_topic || "(not set)";
@@ -371,6 +393,7 @@ async function load() {
     const el = document.createElement("section");
     el.innerHTML = `
       <h2><span class="dot" style="background:${esc(s.color || "#999")}"></span>${esc(k.name)}
+        <span class="from">${esc(src.name || (src.d.standalone ? me?.name || "This clock" : "Home server"))}</span>
         <span class="stat">🔥 ${k.stats.streak} day streak · ${k.stats.pet} · Lv ${k.stats.level}${k.stats.has_values ? ` · $${k.stats.allowance.toFixed(2)} this week` : ""}${src.url ? ` · <a href="${esc(src.url)}/admin" target="_blank" rel="noopener">Wi-Fi, updates and PIN ↗</a>` : ""}</span></h2>
       <div class="grid">
       ${tile(kid, "alarms", "⏰", "Alarms &amp; bedtime", `${on ? `${on} alarm${on > 1 ? "s" : ""}` : "No alarms"} · bed ${time12(s.bedtime || "20:00")}`, `
@@ -423,8 +446,8 @@ async function load() {
         <div class="row"><div><label>Leave for school</label><input type="time" name="leave" value="${esc(s.school?.leave || "")}"></div></div>
         <label>Pack for school: one per line, <code>mon: PE clothes</code></label>
         <textarea name="pack" class="short" placeholder="mon: PE clothes&#10;wed: Library book">${esc(Object.entries(s.school?.pack || {}).map(([d, v]) => `${d}: ${v}`).join("\n"))}</textarea>`)}
-      ${tile(kid, "tv", "📺", "Cartoons &amp; music", s.cartoons?.enabled === false ? "Cartoons off" : `${k.cartoon_minutes_today} of ${s.cartoons?.minutes ?? 60} min today`, `
-        <p class="muted">These play from your own Plex server.${src.d?.standalone && !src.d?.plex ? " Connect Plex first, under This home → Music &amp; cartoons." : ""}</p>
+      ${tile(kid, "tv", "📺", "Cartoon time", s.cartoons?.enabled === false ? "Cartoons off" : `${k.cartoon_minutes_today} of ${s.cartoons?.minutes ?? 60} min today`, `
+        <p class="muted">These play from your own Plex server.${src.d?.standalone && !src.d?.plex ? " Connect Plex first, under This home → Plex &amp; music player." : ""}</p>
         <label class="check"><input type="checkbox" name="tv_on" ${s.cartoons?.enabled === false ? "" : "checked"}> Cartoons on</label>
         <div class="row">
           <div><label>Minutes a day</label><input type="number" name="tv_min" min="0" max="300" step="5" value="${esc(s.cartoons?.minutes ?? 60)}"></div>
