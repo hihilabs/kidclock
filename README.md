@@ -12,6 +12,8 @@ their own screen with:
 - it grows with them: little, kid, teen and grown-up looks follow the birthday (or pick one)
 - countdowns, quotes, and a photo frame when nobody's touched it for a few minutes
 - optional: music and cartoons from your own Plex server, and updates to a Discord channel or ntfy
+- optional: 📚 stories, audiobooks from your own Audiobookshelf server, each kid's place kept, with a
+  sleep timer that always runs after bedtime
 
 Parents run everything from a **parent page** in any browser on the home network. Linked clocks share
 one page, and one button updates them all.
@@ -44,6 +46,7 @@ Nothing leaves your house unless you turn on ntfy or Discord.
 - Per kid: a Raspberry Pi (a Pi 4 or 5 works well) with the official 7" touchscreen or similar,
   running Raspberry Pi OS (64-bit). Optional: a speaker for music.
 - Optional: a Plex server for music and cartoons.
+- Optional: an [Audiobookshelf](https://www.audiobookshelf.org) server for stories.
 
 ## 1. Set up the hub
 
@@ -159,6 +162,15 @@ with one button.
 **Cartoons.** With Plex set up, the 📺 button plays shows tagged Animation that the kid's Plex profile
 can see. Turn it on per kid on the parent page, with allowed hours and minutes per day.
 
+**Stories (Audiobookshelf).** Give the books you want on the clocks the tag `Kids` in Audiobookshelf.
+Then open a kid's 📚 Stories tile on the parent page and sign in once as an Audiobookshelf admin:
+the clock makes each kid a login that sees only books tagged `Kids`, keeps that login's API key in
+`data/secrets.json`, and forgets the admin password. On the clock, 📚 on the music card opens the
+shelf; a book plays on the clock's own speaker and its place is kept in Audiobookshelf, so the
+Audiobookshelf phone app carries on from there (give the kid's login a password in Audiobookshelf
+to use it). After bedtime a story stops by itself after the minutes you pick (or isn't allowed).
+A home server's Pis reach Audiobookshelf at `plex_public_host`, like Plex.
+
 **Bluetooth speakers.** Pair them from the kid's screen settings.
 
 ## Files
@@ -166,6 +178,7 @@ can see. Turn it on per kid on the parent page, with allowed hours and minutes p
 | Path | What |
 |---|---|
 | `app/server.py` | The server (Python standard library only): screens, parent page, chores, Plex relay |
+| `app/stories.py` | Stories: Audiobookshelf logins, the shelf, and the audio passed through to the screen |
 | `app/www/` | Kid screen (`index.html`, `app.js`, `style.css`) and parent page (`admin.html`) |
 | `examples/data/` | Starting settings that `setup.sh` copies into `data/` |
 | `data/` | Your family's settings, photos and state. Ignored by git; back it up. |

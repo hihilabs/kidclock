@@ -200,10 +200,13 @@ async function pollMusic() {
 }
 
 function renderMusic() {
+  if (window.storyCard?.()) return;  // a book is loaded (stories.js): the card shows it
   const playing = music.state === "playing";
   const active = playing || music.state === "paused";
+  const storiesOnly = !!cfg.standalone && !cfg.kid.player;  // no Plexamp here: the card is for stories (stories.js)
+  $("open-music").hidden = storiesOnly;
   $("playpause").textContent = playing ? "⏸" : "▶";
-  $("music-state").textContent = active && music.title
+  $("music-state").textContent = storiesOnly ? "📚 Tap 📚 for a story" : active && music.title
     ? `${music.title}${music.artist ? " · " + music.artist : ""}`
     : { stopped: "♪ Tap 🎵 to pick music", offline: "♪ Music is off" }[music.state] || "♪ Music";
   const art = active && music.art;
@@ -230,6 +233,7 @@ async function openPicker() {
     t.querySelector(".count").textContent = `${p.count} songs`;
     t.addEventListener("click", async () => {
       $("picker").hidden = true;
+      await window.storyStop?.();  // music now: put the book away (its place is kept)
       await fetch("/api/music/play", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ kid: KID, id: p.id, shuffle }),
@@ -247,10 +251,12 @@ $("shuffle").addEventListener("click", () => {
 });
 
 $("playpause").addEventListener("click", async () => {
+  if (window.storyControl?.("toggle")) return;
   await plexamp(music.state === "playing" ? "/player/playback/pause" : "/player/playback/play").catch(() => {});
   pollMusic();
 });
 document.querySelectorAll("[data-cmd]").forEach((b) => b.addEventListener("click", async () => {
+  if (window.storyControl?.(b.dataset.cmd)) return;
   await plexamp(`/player/playback/${b.dataset.cmd}`).catch(() => {});
   pollMusic();
 }));

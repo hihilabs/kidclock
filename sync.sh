@@ -69,6 +69,10 @@ s = json.load(open("data/secrets.json"))
 from urllib.parse import urlparse
 if s.get("plex_public_host"):
     s["plex_url"] = f"http://{s['plex_public_host']}:{urlparse(s.get('plex_url', '')).port or 32400}"
+if s.get("abs_url"):  # Stories: reach Audiobookshelf the way the Pi reaches Plex (app/stories.py)
+    sys.path.insert(0, "app")
+    import stories
+    s["abs_url"] = stories.host_for_pi(s["abs_url"], s.get("plex_public_host"))
 json.dump(s, open(sys.argv[1], "w"))
 PY
   ssh -n "${SSH[@]}" "$user@$ip" "mkdir -p ~/kidclock/app/www ~/kidclock/data && chmod 700 ~/kidclock/data" &&

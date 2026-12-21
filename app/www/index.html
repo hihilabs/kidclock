@@ -95,6 +95,7 @@
         <button data-cmd="skipPrevious" aria-label="Back">⏮</button>
         <button id="playpause" class="big" aria-label="Play">▶</button>
         <button data-cmd="skipNext" aria-label="Next">⏭</button>
+        <button id="open-stories" class="pick st-btn" aria-label="Stories" hidden>📚</button>
         <button id="open-bt" class="bt-btn" aria-label="Speakers and headphones">🎧</button>
         <!-- volume lives on the speaker or headphones themselves -->
         <div class="vol" hidden><div id="vol-bar"></div></div>
@@ -170,6 +171,7 @@
   <div id="night-time" class="night-time"></div>
   <div id="night-msg" class="night-msg">Sleepy time</div>
   <div id="night-alarm" class="night-alarm"></div>
+  <div id="night-story" class="night-story" hidden></div>
 </div>
 
 <div id="morning" class="overlay morning" hidden>
@@ -184,6 +186,35 @@
     <button id="close-picker" class="close" aria-label="Close">✕</button>
   </div>
   <div id="tiles" class="tiles"></div>
+</div>
+
+<!-- stories: the shelf, and the book playing (stories.js) -->
+<div id="stories" class="overlay stories" hidden>
+  <div class="picker-head">
+    <span>📚 Stories</span>
+    <button id="st-books" class="chip" hidden>📚 All books</button>
+    <button id="st-close" class="close" aria-label="Close">✕</button>
+  </div>
+  <div id="st-msg" class="st-msg"></div>
+  <div id="st-shelf" class="tiles st-shelf"></div>
+  <div id="st-player" class="st-player" hidden>
+    <img id="st-cover" class="st-cover" alt="">
+    <div class="st-side">
+      <div id="st-title" class="st-title"></div>
+      <div id="st-chapter" class="st-chapter"></div>
+      <div class="st-bar"><i id="st-bar"></i></div>
+      <div id="st-times" class="st-times"></div>
+      <div class="st-btns">
+        <button id="st-prev" aria-label="Start of the chapter">⏮</button>
+        <button id="st-back" aria-label="Back 30 seconds">⏪</button>
+        <button id="st-play" class="big" aria-label="Play or pause">▶</button>
+        <button id="st-fwd" aria-label="Forward 30 seconds">⏩</button>
+        <button id="st-next" aria-label="Next chapter">⏭</button>
+      </div>
+      <div class="st-sleep-head">🌙 Sleep timer <span id="st-sleep-msg"></span></div>
+      <div id="st-sleep" class="seg st-sleep"></div>
+    </div>
+  </div>
 </div>
 
 <div id="grownups" class="overlay grownups" hidden>
@@ -307,5 +338,6 @@
 <script src="alarms.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.15/hls.min.js"></script>
 <script src="cartoons.js"></script>
+<script src="stories.js"></script>
 </body>
 </html>

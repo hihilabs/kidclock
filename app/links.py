@@ -29,7 +29,7 @@ COOKIE = "kc_admin"
 GETS = ("/api/admin", "/api/admin/status", "/api/grocery", "/api/admin/photos", "/api/admin/hardware", "/api/update")
 POSTS = ("/api/admin/alarms", "/api/admin/chores", "/api/admin/quotes", "/api/admin/settings", "/api/admin/note",
          "/api/admin/grocery", "/api/admin/photos/upload", "/api/admin/photos/delete", "/api/admin/calibrate",
-         "/api/admin/calibration/reset", "/api/update/now")
+         "/api/admin/calibration/reset", "/api/update/now", "/api/admin/stories/connect", "/api/admin/stories/disconnect")
 NEARBY = {"at": 0, "found": []}
 LOOKED = {}  # link id -> when we last searched for a clock that stopped answering
 DOWN = {}    # link id -> don't bother it again until then, so a clock that's off can't slow the page

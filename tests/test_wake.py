@@ -24,6 +24,7 @@ class Wake(unittest.TestCase):
                 json.dump(obj, f)
         wake.load, wake.save, wake.LOCK = load, save, threading.Lock()
         wake.SEEN.clear()
+        wake.SAVED["at"] = 0
         self.cfg({})
 
     def tearDown(self):
@@ -137,6 +138,13 @@ class Wake(unittest.TestCase):
         h = wake.history("max", now=wed)
         self.assertEqual([(w["day"], w.get("up")) for w in h], [("2026-12-23", None), ("2026-12-22", "07:02")])
         self.assertEqual(wake.history("max", now=wed + timedelta(days=8)), [])
+
+
+    def test_a_screen_that_keeps_checking_in_is_written_down_every_ten_minutes(self):
+        t0 = TUE.timestamp()
+        for i in range(7):  # every 5 minutes for half an hour
+            wake.seen("max", now=t0 + i * 300)
+        self.assertGreaterEqual(wake.load("screens.json", {})["max"], t0 + 1200)  # not still the first check-in
 
 
 class MusicAlarm(unittest.TestCase):

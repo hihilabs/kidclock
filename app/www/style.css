@@ -421,6 +421,42 @@ html[data-stage="teen"] .moon, html[data-stage="adult"] .moon, html[data-stage="
 html[data-stage="teen"] .ring-emoji, html[data-stage="adult"] .ring-emoji { animation: none; font-size: 90px; }
 .pill:empty, .talk[hidden], .gu-actions [hidden] { display: none; }
 
+/* stories (stories.js): the shelf, the book playing, and the 📚 button on the music card */
+.music-btns button[hidden] { display: none; }
+.music-btns button.st-btn { background: color-mix(in srgb, var(--kid) 35%, transparent); }
+.music-btns button.st-btn.on { background: color-mix(in srgb, var(--kid) 70%, transparent); }
+.overlay.stories { background: var(--bg); justify-content: flex-start; align-items: stretch; text-align: left; padding: 24px 28px; z-index: 19; }
+.st-msg { font-size: 24px; color: var(--muted); margin: -8px 0 12px; }
+.st-msg:empty { display: none; }
+.st-shelf { flex: 1; min-height: 0; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); align-content: start; }
+.st-shelf[hidden], .st-player[hidden] { display: none; }
+.st-book .count { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.st-prog { height: 8px; border-radius: 4px; background: var(--card-2); margin-top: 8px; overflow: hidden; }
+.st-prog i { display: block; height: 100%; background: var(--kid); }
+.st-player { flex: 1; min-height: 0; display: flex; gap: 34px; align-items: center; }
+.st-cover { width: min(38vw, 66vh); aspect-ratio: 1; border-radius: 28px; object-fit: cover; background: var(--card-2); flex: none; }
+.st-side { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.st-title { font-size: 46px; font-weight: 900; line-height: 1.1; }
+.st-chapter { font-size: 28px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.st-bar { height: 12px; border-radius: 6px; background: var(--card-2); overflow: hidden; margin-top: 6px; }
+.st-bar i { display: block; height: 100%; background: var(--kid); }
+.st-times { font-size: 20px; color: var(--muted); }
+.st-btns { display: flex; align-items: center; gap: 14px; margin: 8px 0; }
+.st-btns button { width: 76px; height: 76px; border-radius: 50%; background: var(--tile-2); font-size: 34px; display: grid; place-items: center; flex: none; }
+.st-btns button.big { width: 104px; height: 104px; background: var(--kid); color: #160f26; font-size: 50px; }
+.st-btns button:active, .st-sleep button:active { transform: scale(.92); }
+.st-sleep-head { font-size: 22px; color: var(--muted); }
+.st-sleep-head span { color: var(--text); margin-left: 6px; }
+.st-sleep button { height: 56px; font-size: 20px; }
+.st-sleep button:disabled { opacity: .3; }
+.night-story { font-size: 26px; margin-top: 12px; opacity: .8; }
+.night-story[hidden] { display: none; }
+@media (orientation: portrait) {
+  .st-player { flex-direction: column; align-items: stretch; gap: 20px; }
+  .st-cover { width: min(70vw, 38vh); align-self: center; }
+  .st-btns { justify-content: center; }
+}
+
 @media (max-height: 520px) {  /* the 7" 800x480 display */
   .ring-emoji, html[data-stage] .ring-emoji { font-size: 70px; }
   .ring-time { font-size: 110px; }
@@ -454,4 +490,20 @@ html[data-stage="teen"] .ring-emoji, html[data-stage="adult"] .ring-emoji { anim
   .al-lists button { font-size: 15px; }
   .al-btns .chip { font-size: 20px; padding: 8px 20px; }
   .al-edit .gu-msg { font-size: 15px; min-height: 0; }
+  .overlay.stories { padding: 12px 18px; }
+  .overlay.stories .picker-head { font-size: 30px; margin-bottom: 8px; }
+  .overlay.stories .picker-head .chip { font-size: 18px; padding: 8px 14px; }
+  .overlay.stories .close { width: 50px; height: 50px; font-size: 22px; }
+  .st-shelf { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 12px; }
+  .st-shelf .tile { padding: 8px; font-size: 17px; border-radius: 18px; }
+  .st-player { gap: 18px; }
+  .st-cover { width: min(34vw, 62vh); border-radius: 18px; }
+  .st-side { gap: 6px; }
+  .st-title { font-size: 28px; }
+  .st-chapter { font-size: 18px; }
+  .st-times, .st-sleep-head { font-size: 15px; }
+  .st-btns { gap: 8px; margin: 2px 0; }
+  .st-btns button { width: 52px; height: 52px; font-size: 24px; }
+  .st-btns button.big { width: 70px; height: 70px; font-size: 32px; }
+  .st-sleep button { height: 40px; font-size: 14px; }
 }

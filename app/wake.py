@@ -19,6 +19,7 @@ EVENTS = ("alive", "ring", "snooze", "up", "gave_up")
 MISSED_AFTER = 5     # minutes: a screen that was restarting still rings late, so wait before saying it didn't
 WATCH_DAYS = 3       # a screen that hasn't spoken for this long is gone, not stuck
 SEEN = {}            # kid -> when its screen last spoke (seconds)
+SAVED = {"at": 0}    # when screens.json was last written
 
 
 def hm(t):
@@ -34,13 +35,14 @@ def alert_minutes(kid):
         return 10
 
 
-def seen(kid):
-    now = time.time()
+def seen(kid, now=None):
+    now = now or time.time()
     if not SEEN:
         SEEN.update(load("screens.json", {}))
-    old = SEEN.get(kid, 0)
+    new = kid not in SEEN
     SEEN[kid] = now
-    if now - old > 600:  # write it down now and then, so a restart doesn't forget the screen
+    if new or now - SAVED["at"] > 600:  # write it down every 10 minutes, so a restart doesn't forget the screen
+        SAVED["at"] = now
         with LOCK:
             save("screens.json", dict(SEEN))
 

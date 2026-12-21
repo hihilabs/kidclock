@@ -97,6 +97,7 @@ pre { background: var(--field); border: 1px solid var(--line); border-radius: 10
 #login { position: fixed; inset: 0; background: var(--bg); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 10; }
 #login form { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 20px; width: 100%; max-width: 340px; }
 #login h2 { margin: 0 0 8px; }
+.st-books { display: grid; gap: 4px; max-height: 320px; overflow-y: auto; margin-bottom: 8px; }
 </style>
 </head>
 <body>
@@ -341,6 +342,38 @@ function everyone() {
 }
 async function refreshNow() { if (await fetchAll()) renderNow(last); }
 
+/* ---------- stories (app/stories.py) ---------- */
+function storySub(k) {
+  const a = k.abs, st = k.settings.stories || {};
+  if (!a.connected) return "Audiobooks · not set up";
+  if (st.enabled === false) return "Off";
+  if (a.today) return `${a.today.minutes} min today · ${a.today.title}`;
+  return a.error ? "Audiobookshelf isn't answering" : `${a.books.length} book${a.books.length === 1 ? "" : "s"}`;
+}
+function storyBody(k, s) {
+  const a = k.abs, name = esc(k.name);
+  if (!a.connected) return `
+        <p class="muted">Audiobooks from your own <a href="https://www.audiobookshelf.org" target="_blank" rel="noopener">Audiobookshelf</a> server, and ${name}'s place in each one is kept.
+        Sign in once as an Audiobookshelf admin: the clock makes ${name} a login that only sees books tagged <b>Kids</b>. The password is used once and isn't kept.</p>
+        <div class="row">
+          <div><label>Audiobookshelf address</label><input name="abs_url" value="${esc(a.url || `http://${location.hostname}:13378`)}" autocapitalize="off" spellcheck="false"></div>
+          <div><label>Admin name</label><input name="abs_user" autocomplete="username" autocapitalize="off" spellcheck="false"></div>
+          <div><label>Password</label><input name="abs_pw" type="password" autocomplete="current-password"></div>
+        </div>
+        <button type="button" class="secondary abs-connect">Connect Audiobookshelf</button>`;
+  const st = s.stories || {}, hidden = new Set(st.hidden || []), sleep = st.sleep ?? 30, t = a.today;
+  const opts = [[15, "15 minutes"], [30, "30 minutes"], [45, "45 minutes"], [60, "1 hour"], [0, "No stories after bedtime"]];
+  return `
+        <label class="check"><input type="checkbox" name="st_on" ${st.enabled === false ? "" : "checked"}> Stories on</label>
+        <div class="row"><div><label>After bedtime, a story stops by itself after</label><select name="st_sleep">${opts.map(([v, l]) => `<option value="${v}" ${v === sleep ? "selected" : ""}>${l}</option>`).join("")}</select></div></div>
+        ${t ? `<p>📖 Today: ${esc(t.minutes)} min of <b>${esc(t.title)}</b>${t.chapter ? ` (${esc(t.chapter)})` : ""}, last at ${esc(time12(t.last))}</p>` : ""}
+        ${a.error ? `<p class="muted">⚠️ ${esc(a.error)}</p>` : ""}
+        ${a.books.length ? `<label>Books on ${name}'s clock: untick one to hide it</label>
+        <div class="st-books">${a.books.map((b) => `<label class="check"><input type="checkbox" name="st_book" value="${esc(b.id)}" ${hidden.has(b.id) ? "" : "checked"}> ${esc(b.title)} <span class="muted">${esc(b.author)}${b.finished ? " · finished" : b.progress ? ` · ${Math.round(100 * b.progress)}%` : ""}</span></label>`).join("")}</div>` : `<p class="muted">No books tagged Kids yet.</p>`}
+        <p class="muted">More books: add them in Audiobookshelf with the tag <b>Kids</b>. ${name}'s Audiobookshelf login is <b>${esc(a.login)}</b>; give it a password there (Settings → Users) to listen in the Audiobookshelf phone app too, right where the clock left off.</p>
+        <button type="button" class="secondary abs-disconnect">Disconnect Audiobookshelf</button>`;
+}
+
 /* ---------- everything else ---------- */
 const opened = new Set();  // tiles stay open through a save
 function tile(kid, id, icon, title, sub, body) {
@@ -452,6 +485,7 @@ async function load() {
         </div>
         <label>Never show these cartoons: one show title per line, as Plex spells it</label>
         <textarea name="tv_hide" class="short" placeholder="Bob's Burgers">${esc((s.cartoons?.hide || []).join("\n"))}</textarea>`)}
+      ${k.abs ? tile(kid, "stories", "📚", "Stories", storySub(k), storyBody(k, s)) : ""}
       </div>`;
     el.querySelectorAll(".tile").forEach((t) => t.addEventListener("toggle", () => (t.open ? opened.add(t.dataset.key) : opened.delete(t.dataset.key))));
     const cal = document.createElement("div");
@@ -471,6 +505,21 @@ async function load() {
     $('[name="wake_alert"]', el).value = String(s.wake_alert ?? 10);
     $('[name="stage"]', el).value = s.stage || "auto";
     for (const key of ["clock", "rewards", "background", "interest"]) $(`[name="${key}"]`, el).value = s[key] || $(`[name="${key}"] option`, el).value;
+    $(".abs-connect", el)?.addEventListener("click", async (e) => {
+      const b = e.target;
+      b.disabled = true; b.textContent = "Connecting…";
+      const r = await post_("/api/admin/stories/connect", { url: $('[name="abs_url"]', el).value.trim(),
+        username: $('[name="abs_user"]', el).value.trim(), password: $('[name="abs_pw"]', el).value }).catch(() => ({}));
+      b.disabled = false; b.textContent = "Connect Audiobookshelf";
+      if (!r.ok) return toast(r.error || "Couldn't connect. Try again.");
+      toast(`Connected ✓ ${r.books} book${r.books === 1 ? "" : "s"} tagged Kids`);
+      load();
+    });
+    $(".abs-disconnect", el)?.addEventListener("click", async () => {
+      if (!confirm(`Stop stories on ${k.name}'s clock? The books and everyone's place stay in Audiobookshelf.`)) return;
+      await post_("/api/admin/stories/disconnect", {});
+      load();
+    });
     el.querySelectorAll(".save").forEach((b) => b.addEventListener("click", async () => {
       const al = await post_("/api/admin/alarms", { kid, alarms: [...rows.children].map((r) => r.read()) });
       if (!al.ok) return toast(al.error || "Couldn't save the alarms");
@@ -509,6 +558,11 @@ async function load() {
           until: $('[name="tv_until"]', el).value,
           hide: $('[name="tv_hide"]', el).value.split("\n").map(t => t.trim()).filter(Boolean),
         },
+        ...(k.abs?.connected ? { stories: {
+          enabled: $('[name="st_on"]', el).checked,
+          sleep: Number($('[name="st_sleep"]', el).value),
+          hidden: [...el.querySelectorAll('[name="st_book"]')].filter((c) => !c.checked).map((c) => c.value),
+        } } : {}),
       });
       toast(r.ok ? "Saved ✓ On the clock within a minute" : "Couldn't save. Try again.");
       load();

@@ -25,6 +25,7 @@ import links
 import music
 import parents
 import standalone
+import stories
 import wake
 
 DATA = os.environ.get("KIDCLOCK_DATA", "/data")
@@ -786,7 +787,8 @@ def kid_days(state, kid):
         if not re.match(r"\d{4}-\d{2}-\d{2}$", d):
             continue
         out[d] = {"done": day.get(kid, {}), "notified": kid in day.get("_notified", []),
-                  "cartoons": day.get("_cartoons", {}).get(kid, 0), "wake": day.get("_wake", {}).get(kid, {})}
+                  "cartoons": day.get("_cartoons", {}).get(kid, 0), "wake": day.get("_wake", {}).get(kid, {}),
+                  "stories": day.get("_stories", {}).get(kid)}
     return out
 
 
@@ -811,6 +813,8 @@ def merge_kid_days(kid, days):
                 day.setdefault("_cartoons", {})[kid] = v["cartoons"]
             if isinstance(v.get("wake"), dict) and v["wake"]:
                 day.setdefault("_wake", {})[kid] = v["wake"]
+            if isinstance(v.get("stories"), dict):
+                day.setdefault("_stories", {})[kid] = v["stories"]
         cutoff = (datetime.now() - timedelta(days=31)).strftime("%Y-%m-%d")
         for d in [d for d in state if d < cutoff]:
             del state[d]
@@ -929,7 +933,7 @@ class Handler(SimpleHTTPRequestHandler):
         super().__init__(*a, directory=WWW, **kw)
 
     def log_message(self, fmt, *args):
-        if not self.path.startswith(("/api/chores?", "/api/player/", "/api/photos", "/photos/", "/api/music/now", "/api/art", "/api/calibrate?", "/api/extras", "/api/config", "/api/bt/", "/api/cartoons/hls/", "/api/cartoons/progress", "/api/grocery", "/api/sync", "/version.txt", "/sw.js", "/api/clock")):
+        if not self.path.startswith(("/api/chores?", "/api/player/", "/api/photos", "/photos/", "/api/music/now", "/api/art", "/api/calibrate?", "/api/extras", "/api/config", "/api/bt/", "/api/cartoons/hls/", "/api/cartoons/progress", "/api/grocery", "/api/sync", "/api/stories/", "/version.txt", "/sw.js", "/api/clock")):
             super().log_message(fmt, *args)
 
     def end_headers(self):
@@ -986,6 +990,8 @@ class Handler(SimpleHTTPRequestHandler):
             return
         if music.handle_get(self, u, q, self.json):
             return
+        if stories.handle_get(self, u, q, self.json, lambda k: load("config.json", {}).get("kids", {}).get(k, {})):
+            return
         if u.path.startswith("/api/link/"):
             return links.relay(self, "GET", self.path)
         if not HUB and parents.handle_get(self, u):
@@ -1006,7 +1012,8 @@ class Handler(SimpleHTTPRequestHandler):
         if u.path == "/api/config":
             cfg = load("config.json", {})
             kid = dict(cfg.get("kids", {}).get(q.get("kid", ""), {}))
-            kid.update(stage_now=alarms.stage_of(kid), light=alarms.light(kid))
+            kid.update(stage_now=alarms.stage_of(kid), light=alarms.light(kid),
+                       stories_ready=stories.ready(q.get("kid", "")) and stories.clean_settings(kid.get("stories"))["enabled"])
             return self.json({"lat": cfg.get("lat"), "lon": cfg.get("lon"), "kid": kid,
                               "can_message": notifies() or bool(links.talker()),
                               "admin_url": f"{HUB}/admin" if HUB else None, "local": bool(HUB),
@@ -1062,6 +1069,7 @@ class Handler(SimpleHTTPRequestHandler):
                     "wake": wake.history(k),
                     "music": bool(player_url(k)),
                     "playlists": [{"id": p["id"], "title": p["title"]} for p in PLAYLISTS.get(k, [])],
+                    "abs": stories.admin_info(k, v),
                 }
             cds = "\n".join(f"{c['date']} | {c.get('emoji', '')} | {c['label']}" + (f" | {','.join(c['kids'])}" if c.get("kids") else "")
                             for c in cfg.get("countdowns", []))
@@ -1200,6 +1208,8 @@ class Handler(SimpleHTTPRequestHandler):
             return
         if music.handle_post(self, u, data, self.json):
             return
+        if stories.handle_post(self, u, data, self.json):
+            return
         if u.path.startswith("/api/admin/links/") and links.handle(self, "POST", u, data=data, client=self.client_address[0].replace("::ffff:", "")):
             return
         if HUB and (u.path in FORWARD_POSTS or u.path in BOTH_POSTS):
@@ -1282,9 +1292,11 @@ class Handler(SimpleHTTPRequestHandler):
             with LOCK:
                 cfg = load("config.json", {})
                 kid = cfg.setdefault("kids", {}).setdefault(data["kid"], {})
+                if "stories" in data:
+                    data["stories"] = stories.clean_settings(data["stories"])
                 for key in ("bedtime", "wake", "max_volume", "color", "name", "photos_album", "clock", "rewards",
                             "pet_name", "background", "interest", "school", "effects", "cartoons", "features",
-                            "stage", "birthday", "alarm_volume", "snooze", "wake_alert", "wake_report"):
+                            "stage", "birthday", "alarm_volume", "snooze", "wake_alert", "wake_report", "stories"):
                     if key in data:
                         kid[key] = data[key]
                 save("config.json", cfg)
@@ -1470,6 +1482,9 @@ if __name__ == "__main__":
     standalone.load, standalone.save, standalone.LOCK = load, save, LOCK
     standalone.save_calibration = save_calibration
     music.load, music.save, music.LOCK = load, save, LOCK
+    stories.load, stories.save, stories.LOCK, stories.version = load, save, LOCK, version
+    stories.kids_here = lambda: {k: v.get("name", k) for k, v in load("config.json", {}).get("kids", {}).items()
+                                 if not standalone.STANDALONE or k == standalone.first_kid()}
     music.first_kid, music.on_change = standalone.first_kid, plex_changed
     if standalone.STANDALONE:
         print("standalone: this clock is its own hub", flush=True)

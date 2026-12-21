@@ -110,6 +110,7 @@ function kidCard(k, d, alsoOn) {
       ${alsoOn ? `<span class="tag">Also listed on ${esc(alsoOn)}</span>` : ""}</div>
     ${d.online ? `<div class="rows">
       ${"next_alarm" in k ? `<div class="row"><span class="ic">⏰</span><div><b class="${ac}">${at}</b><small>${as}</small></div></div>` : ""}
+      ${k.story ? `<div class="row"><span class="ic">📚</span><div><b>${esc(k.story.title)}</b><small>${esc(k.story.minutes)} min today${k.story.chapter ? ` · ${esc(k.story.chapter)}` : ""}${k.story.last ? ` · last at ${esc(t12(k.story.last))}` : ""}</small></div></div>` : ""}
       <div class="row"><span class="ic">🎵</span><div><b class="${mc}">${mt}</b><small>${ms}</small></div></div>
       <div class="row"><span class="ic">📺</span><div><b class="${cc}">${ct}</b><small>${cs}</small></div></div>
       <div class="row"><span class="ic">🔊</span><div><b>${out}</b><small>Music up to ${esc(k.max_volume)}%</small></div></div>

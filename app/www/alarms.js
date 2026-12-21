@@ -125,6 +125,7 @@
   const setSnooze = (s) => { snooze = s; store.set("alarmSnooze", s); };
 
   function begin(r) {
+    window.storyPause?.();  // a story playing: the alarm wins
     ring = { ...r, began: Date.now() };
     $("ring-label").textContent = r.a.label || (grown() ? "Good morning" : cfg.kid.name ? `Good morning, ${cfg.kid.name}!` : "Good morning!");
     const hour = new Date(r.at).getHours();
@@ -182,9 +183,9 @@
     return days === 0 ? "today" : days === 1 ? "tomorrow" : new Date(at).toLocaleDateString(undefined, { weekday: "long" });
   }
   function render() {
-    const n = snooze ? { at: snooze.until } : next(), hasPlayer = !!cfg.kid.player;
+    const n = snooze ? { at: snooze.until } : next(), hasPlayer = !!cfg.kid.player || !!cfg.kid.stories_ready;
     const text = n ? `${clock(n.at)}` : "No alarm set";
-    // a clock with no music player shows its alarm where the player would be
+    // a clock with no music player (and no stories) shows its alarm where the player would be
     document.querySelector(".glass.music").hidden = !hasPlayer && !!cfg.standalone;
     $("alarm-card").hidden = hasPlayer || !cfg.standalone;
     $("alarm-chip").hidden = !$("alarm-card").hidden || !n;
