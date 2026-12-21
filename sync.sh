@@ -49,9 +49,11 @@ deploy_pi() {  # kid ip user
   ssh -n "${SSH[@]}" "$user@$ip" "echo '* * * * * root /usr/bin/python3 /home/$user/kidclock/backlight.py' | sudo tee /etc/cron.d/kidclock-backlight >/dev/null;
     echo '* * * * * root /bin/sh /home/$user/kidclock/kiosk-watch.sh' | sudo tee /etc/cron.d/kidclock-watch >/dev/null;
     sudo bash /home/$user/kidclock/harden.sh;
-    export XDG_RUNTIME_DIR=/run/user/\$(id -u); systemctl --user daemon-reload; systemctl --user enable kidclock-bt >/dev/null 2>&1; systemctl --user restart kidclock-bt;
-    p=\$(pgrep -f '^cage -s'); [ -n \"\$p\" ] && { kill \$p; sleep 3; kill -9 \$p 2>/dev/null; }; true" &&
+    export XDG_RUNTIME_DIR=/run/user/\$(id -u); systemctl --user daemon-reload; systemctl --user enable kidclock-bt >/dev/null 2>&1; systemctl --user restart kidclock-bt; true" &&
   deploy_app "$kid" "$ip" "$user" &&
+  # Restart the screen last, once the new page and server are in place: restarting it before
+  # deploy_app copied the files left it showing the old page until someone restarted it again.
+  ssh -n "${SSH[@]}" "$user@$ip" "p=\$(pgrep -f '^cage -s'); [ -n \"\$p\" ] && { kill \$p; sleep 3; kill -9 \$p 2>/dev/null; }; true" &&
   mkdir -p data/health && scp -q "${SSH[@]}" "$user@$ip:kidclock/health.txt" "data/health/$kid.txt"
 }
 

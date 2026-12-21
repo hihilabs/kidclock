@@ -367,12 +367,17 @@ html.fx .bg-photo { filter: blur(22px) brightness(.62) saturate(1.2); }
 .overlay.alarms { background: var(--bg); justify-content: flex-start; align-items: stretch; text-align: left; padding: 24px 28px; z-index: 21; }
 .al-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1.15fr; gap: 20px; }
 .al-list { display: flex; flex-direction: column; gap: 12px; overflow-y: auto; scrollbar-width: none; }
-.al-row { display: flex; align-items: center; background: var(--card); border: 3px solid transparent; border-radius: 22px; padding: 10px 16px; flex: none; }
+.al-row { display: flex; align-items: center; gap: 12px; background: var(--card); border: 3px solid transparent; border-radius: 22px; padding: 10px 16px; flex: none; }
 .al-row.sel, .al-add.sel { border-color: var(--kid); }
 .al-row.off b, .al-row.off span { opacity: .45; }
 .al-pick { flex: 1; text-align: left; min-width: 0; }
-.al-pick b { display: block; font-size: 38px; font-weight: 900; }
+.al-pick b, .al-pick span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.al-pick b { font-size: 38px; font-weight: 900; }
 .al-pick span { font-size: 20px; color: var(--muted); }
+@media (orientation: portrait) {  /* a screen turned on its side: the list goes above the editor */
+  .al-body { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+  .al-list { max-height: max(25vh, calc(100vh - 720px)); }  /* the editor needs about 600px */
+}
 .al-sw { width: 92px; height: 54px; border-radius: 99px; background: var(--card-2); padding: 5px; flex: none; }
 .al-sw i { display: block; width: 44px; height: 44px; border-radius: 50%; background: var(--muted); transition: transform .15s; }
 .al-sw.on { background: var(--kid); }
@@ -389,6 +394,7 @@ html.fx .bg-photo { filter: blur(22px) brightness(.62) saturate(1.2); }
 .al-days button.on { background: var(--kid); color: #160f26; }
 .al-edit .seg button { height: 56px; font-size: 20px; }
 .al-lists { flex-wrap: wrap; margin-top: 8px; }
+.al-lists[hidden] { display: none; }
 .al-lists button { flex: 1 1 45%; min-width: 0; font-size: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 10px; }
 .al-lists .empty { flex: 1; padding: 10px 14px; font-size: 18px; color: var(--muted); }
 .al-btns { display: flex; justify-content: space-between; margin-top: auto; }
@@ -422,4 +428,30 @@ html[data-stage="teen"] .ring-emoji, html[data-stage="adult"] .ring-emoji { anim
   .ring-btns { margin-top: 14px; }
   .ring-btns button { font-size: 26px; padding: 20px 28px; }
   .ring-btns .up, html[data-stage="little"] .ring-btns .up { font-size: 34px; padding: 22px 60px; }
+  /* the alarm screen, smaller all round so the times fit and Save stays on screen */
+  .overlay.alarms { padding: 12px 18px; }
+  .overlay.alarms .picker-head { font-size: 30px; margin-bottom: 8px; }
+  .overlay.alarms .picker-head .chip { font-size: 18px; padding: 8px 14px; }
+  .overlay.alarms .close { width: 50px; height: 50px; font-size: 22px; }
+  .al-body { gap: 12px; }
+  .al-list { gap: 8px; }
+  .al-row { padding: 6px 12px; border-radius: 16px; }
+  .al-pick b { font-size: 26px; }
+  .al-pick span { font-size: 15px; }
+  .al-sw { width: 70px; height: 40px; padding: 4px; }
+  .al-sw i { width: 32px; height: 32px; }
+  .al-sw.on i { transform: translateX(30px); }
+  .al-add { font-size: 20px; padding: 10px; border-radius: 16px; }
+  .al-edit { gap: 7px; padding: 10px 12px; }
+  .al-time { font-size: 44px; gap: 8px; }
+  .al-spin { width: 96px; }
+  .al-spin button { width: 96px; height: 38px; font-size: 20px; border-radius: 12px; }
+  .al-ampm { font-size: 24px; width: 72px; height: 52px; }
+  .al-days { gap: 5px; }
+  .al-days button { height: 40px; font-size: 16px; border-radius: 12px; }
+  .al-edit .seg button { height: 40px; font-size: 15px; }
+  .al-lists { margin-top: 0; }
+  .al-lists button { font-size: 15px; }
+  .al-btns .chip { font-size: 20px; padding: 8px 20px; }
+  .al-edit .gu-msg { font-size: 15px; min-height: 0; }
 }
