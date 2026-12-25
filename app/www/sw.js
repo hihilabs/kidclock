@@ -2,7 +2,7 @@
 // Photos: cache first, so the slideshow keeps working offline.
 const CACHE = "kidclock-v1";
 const PHOTOS = "kidclock-photos-v1";
-const SHELL = ["./", "index.html", "style.css", "app.js", "extras.js", "grocery.js", "alarms.js", "cartoons.js", "stories.js"];
+const SHELL = ["./", "index.html", "style.css", "app.js", "extras.js", "grocery.js", "alarms.js", "cartoons.js", "stories.js", "holiday.js"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)));

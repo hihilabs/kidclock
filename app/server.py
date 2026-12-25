@@ -21,6 +21,7 @@ from urllib.parse import urlparse, parse_qs
 
 import alarms
 import grocery
+import holidays
 import links
 import music
 import parents
@@ -544,6 +545,7 @@ CARTOON_GENRES = {"Animation"}
 SERVER_TOKENS = {}   # kid -> (Plex server token for the kid's profile, fetched_at)
 SHOW_CACHE = {}      # kid -> (fetched_at, [show metadata])
 LAST_SHOW = {}       # kid -> ratingKey of the show played last, so shows take turns
+HOLIDAY_CACHE = {}   # kid -> (fetched_at, holiday key, [today's holiday episodes and films])
 
 
 def kid_server_token(kid):
@@ -590,7 +592,7 @@ def animated_shows(kid, tok, fresh=False):
                     shows.append(m)
         SHOW_CACHE[kid] = (time.time(), shows)
     # the parent's "never show these" list applies straight away, cache or not
-    hidden = {t.strip().lower() for t in load("config.json", {}).get("kids", {}).get(kid, {}).get("cartoons", {}).get("hide", [])}
+    hidden = kid_hidden(kid)
     return [m for m in shows if m["title"].lower() not in hidden]
 
 
@@ -630,10 +632,35 @@ def toggle_favorite(kid, rk):
     return True
 
 
+def kid_hidden(kid):
+    """The parent's "never show these" titles, lower case."""
+    return {t.strip().lower() for t in load("config.json", {}).get("kids", {}).get(kid, {}).get("cartoons", {}).get("hide", [])}
+
+
+def holiday_cartoons(kid, tok):
+    """On a holiday (app/holidays.py): the episodes and films about it that this kid may watch."""
+    h = holidays.today(load("config.json", {}).get("kids", {}).get(kid, {}))
+    if not h:
+        return []
+    at, key, items = HOLIDAY_CACHE.get(kid, (0, None, None))
+    if key != h["key"] or time.time() - at > 600:
+        items = holidays.cartoons(plex, tok, animated_shows(kid, tok), kid_hidden(kid), h["words"])
+        HOLIDAY_CACHE[kid] = (time.time(), h["key"], items)
+    hidden = kid_hidden(kid)  # applies straight away, cache or not
+    return [m for m in items if m.get("grandparentTitle", m.get("title", "")).lower() not in hidden]
+
+
 def next_cartoon(kid):
-    """Next show in turn with an unwatched episode (resume a half-watched one first);
-    when everything is watched, a random favorite."""
+    """On a holiday, something about the holiday. Otherwise the next show in turn with an unwatched
+    episode (resume a half-watched one first); when everything is watched, a random favorite."""
     tok = kid_server_token(kid)
+    try:
+        themed = holiday_cartoons(kid, tok)
+    except Exception as e:  # the holiday is a treat: never let it stop the cartoons
+        print("holiday cartoons:", e, flush=True)
+        themed = []
+    if themed:
+        return holidays.pick(kid, themed), False
     shows = [m for m in animated_shows(kid, tok) if m.get("viewedLeafCount", 0) < m.get("leafCount", 0)]
     while shows:
         keys = [m["ratingKey"] for m in shows]
@@ -664,7 +691,9 @@ def cartoon_payload(kid):
         "session": session, "X-Plex-Session-Identifier": session, "X-Plex-Client-Identifier": f"kidclock-{kid}",
         "X-Plex-Product": "KidClock", "X-Plex-Platform": "Chrome"})
     favs = {i["ratingKey"] for i in fav_items(kid, tok)}
-    return {"ok": True, "rk": ep["ratingKey"], "show": ep.get("grandparentTitle", ""), "title": ep.get("title", ""),
+    film = ep.get("type") == "movie"  # a holiday film: its own title goes where the show's would
+    return {"ok": True, "rk": ep["ratingKey"], "show": ep.get("title", "") if film else ep.get("grandparentTitle", ""),
+            "title": "" if film else ep.get("title", ""),
             "season": ep.get("parentIndex"), "episode": ep.get("index"), "duration": ep.get("duration", 0),
             "offset": int(ep.get("viewOffset", 0)), "fav": ep["ratingKey"] in favs, "fallback": fallback,
             "session": session, "url": f"/api/cartoons/hls/{kid}/start.m3u8?{q}",
@@ -686,6 +715,7 @@ def cartoon_progress(kid, rk, ms, duration, state, played):
         if duration and ms >= 0.9 * duration:
             plex(f"/:/scrobble?key={rk}&identifier=com.plexapp.plugins.library", tok)
             SHOW_CACHE.pop(kid, None)
+            HOLIDAY_CACHE.pop(kid, None)
     except Exception as e:
         print("cartoon progress:", e, flush=True)
     return cartoon_status(kid)
@@ -1014,7 +1044,7 @@ class Handler(SimpleHTTPRequestHandler):
             kid = dict(cfg.get("kids", {}).get(q.get("kid", ""), {}))
             kid.update(stage_now=alarms.stage_of(kid), light=alarms.light(kid),
                        stories_ready=stories.ready(q.get("kid", "")) and stories.clean_settings(kid.get("stories"))["enabled"])
-            return self.json({"lat": cfg.get("lat"), "lon": cfg.get("lon"), "kid": kid,
+            return self.json({"lat": cfg.get("lat"), "lon": cfg.get("lon"), "kid": kid, "holiday": holidays.for_page(kid),
                               "can_message": notifies() or bool(links.talker()),
                               "admin_url": f"{HUB}/admin" if HUB else None, "local": bool(HUB),
                               "hub_ok": HUB_UP["ok"] if HUB else True, **standalone.config_extra(self)})

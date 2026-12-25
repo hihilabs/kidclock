@@ -80,7 +80,8 @@ async function playNext() {
   }
   tv.cur = next;
   $("tv-show").textContent = next.show;
-  $("tv-ep").textContent = `${next.fallback ? "⭐ " : ""}S${next.season} E${next.episode} · ${next.title}`;
+  $("tv-ep").textContent = next.season == null ? next.title  // a film has no season
+    : `${next.fallback ? "⭐ " : ""}S${next.season} E${next.episode} · ${next.title}`;
   $("tv-fav").classList.toggle("on", next.fav);
   $("tv-fav").querySelector("b").textContent = next.fav ? "★" : "☆";
   renderLeft(next.seconds_left);

@@ -507,3 +507,12 @@ html[data-stage="teen"] .ring-emoji, html[data-stage="adult"] .ring-emoji { anim
   .st-btns button.big { width: 70px; height: 70px; font-size: 32px; }
   .st-sleep button { height: 40px; font-size: 14px; }
 }
+
+/* ---------- holidays (holiday.js): over the cards and photos, under every sheet; taps pass through ---------- */
+.holiday { position: fixed; inset: 0; z-index: 7; overflow: hidden; pointer-events: none; }
+.hol-fall { position: absolute; top: -60px; will-change: transform; animation: hol-fall linear infinite; }
+@keyframes hol-fall { to { transform: translate3d(var(--drift), calc(100vh + 80px), 0) rotate(200deg); } }
+.hol-stand { position: absolute; bottom: -9px; font-size: 62px; line-height: 1; transform-origin: 50% 100%; animation: hol-sway 5s ease-in-out infinite alternate; }
+@keyframes hol-sway { from { transform: rotate(-4deg); } to { transform: rotate(4deg); } }
+.hol-fly { position: absolute; top: 7%; left: 0; font-size: 46px; white-space: nowrap; will-change: transform; animation: hol-fly 48s linear infinite; }
+@keyframes hol-fly { 0% { transform: translate3d(104vw, 5vh, 0); } 24%, 100% { transform: translate3d(-110%, -3vh, 0); } }

@@ -457,6 +457,7 @@ async function load() {
         <label>Show on the screen</label>
         <label class="check"><input type="checkbox" name="f_chores" ${s.features?.chores === false ? "" : "checked"}> ✅ Chores</label>
         <label class="check"><input type="checkbox" name="f_grocery" ${s.features?.grocery === false ? "" : "checked"}> 🛒 Grocery wishes</label>
+        <label class="check"><input type="checkbox" name="f_holidays" ${s.features?.holidays === false ? "" : "checked"}> 🎄 Holiday fun: on the day itself the screen dresses up (snow and Santa at Christmas) and cartoons about it play first</label>
         <label>Quotes: one per line, <code>quote — who</code></label>
         <textarea name="quotes" class="short">${esc(k.quotes || "")}</textarea>`)}
       ${tile(kid, "photos", "📸", "Photos", `${k.album_photos ? `${k.album_photos} from the album` : "Shown when the clock is idle"}`, `
@@ -550,7 +551,7 @@ async function load() {
         background: $('[name="background"]', el).value,
         interest: $('[name="interest"]', el).value,
         school: { leave: $('[name="leave"]', el).value, days: s.school?.days || "weekdays", pack },
-        features: { ...(s.features || {}), chores: $('[name="f_chores"]', el).checked, grocery: $('[name="f_grocery"]', el).checked },
+        features: { ...(s.features || {}), chores: $('[name="f_chores"]', el).checked, grocery: $('[name="f_grocery"]', el).checked, holidays: $('[name="f_holidays"]', el).checked },
         cartoons: {
           enabled: $('[name="tv_on"]', el).checked,
           minutes: Number($('[name="tv_min"]', el).value),

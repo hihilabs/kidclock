@@ -162,6 +162,12 @@ with one button.
 **Cartoons.** With Plex set up, the 📺 button plays shows tagged Animation that the kid's Plex profile
 can see. Turn it on per kid on the parent page, with allowed hours and minutes per day.
 
+**Holidays.** On the day itself the screen dresses up: snow, snowmen and Santa flying past on
+Christmas Day, bats and pumpkins on Halloween, with New Year's Day and Valentine's Day too. That day
+the 📺 button plays episodes and animated films about the holiday first (a word like "Christmas" or
+"Santa" in the title). It starts and ends with the date; switch it off per kid under **Holiday fun**
+on the parent page. To add a holiday, add a row to `app/holidays.py`.
+
 **Stories (Audiobookshelf).** Give the books you want on the clocks the tag `Kids` in Audiobookshelf.
 Then open a kid's 📚 Stories tile on the parent page and sign in once as an Audiobookshelf admin:
 the clock makes each kid a login that sees only books tagged `Kids`, keeps that login's API key in
