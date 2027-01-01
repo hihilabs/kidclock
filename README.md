@@ -18,6 +18,11 @@ their own screen with:
 Parents run everything from a **parent page** in any browser on the home network. Linked clocks share
 one page, and one button updates them all.
 
+**On a phone,** open `/parents` on any clock or the home server (e.g. `http://alex-clock.local/parents`, or
+`http://<hub>:8790/parents`) and add it to the home screen. It sends messages that pop up on the clocks and
+changes alarms, bedtime, cartoons, chores and volume, over the home Wi-Fi only: no account, no app store,
+no internet. Link the clocks first to see every kid in one place.
+
 ## Two ways to run it
 
 - **One clock, no server:** flash the [kid clock image](image/README.md) to the Pi's SD card and

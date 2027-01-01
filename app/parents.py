@@ -3,8 +3,9 @@
 /parents works on any clock, but it's meant for the home server's address (or a name like
 kidclock.example.com pointed at it). It shows one card per kid, and for each one which device runs
 that kid's screen (the home server, or the kid's own clock), whether it's answering, its version,
-music, cartoons and sound. Every card has a button to that device's own parent page, since some
-settings (Plex, Wi-Fi, updates) only live there.
+music, cartoons and sound. From the same page a parent sends messages and changes the everyday settings;
+those go to the kid's own clock with the calls the parent page uses (through /api/link/<id>/ for a linked
+clock). Each device has a button to its own page, since some settings (Plex, Wi-Fi, updates) only live there.
 
 /api/admin/status is this clock's own part, kept cheap: no plex.tv calls, short timeouts, and the
 answer is kept for a few seconds so a phone refreshing can't make the clock work hard.
@@ -13,6 +14,7 @@ clock that doesn't know /api/admin/status still shows, with its name and version
 """
 import json
 import os
+import re
 import threading
 import time
 import urllib.request
@@ -95,12 +97,18 @@ def here(host=""):
     return data
 
 
+def wifi(url):
+    """The clock's own home-network address, if that's what it says. We may know it by a Tailscale one."""
+    m = re.fullmatch(r"http://([\d.]+):\d{2,5}", str(url or ""))
+    return url if m and links.home(m[1]) and not m[1].startswith("100.") else ""
+
+
 def other(row):
     """A linked clock's part, or what we can tell from outside if it's older or off."""
     try:
         code, d, _ = links.ask(row["url"] + "/api/admin/status", token=row["out"], timeout=4)
         if code == 200 and d.get("id"):
-            return {**d, "online": True, "address": row["url"]}
+            return {**d, "online": True, "address": row["url"], "wifi": wifi(d.get("address"))}
     except Exception:
         code = None
     w = links.who(row["url"].split("//")[1].split(":")[0], timeout=3)

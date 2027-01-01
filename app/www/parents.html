@@ -7,13 +7,13 @@
 <meta name="theme-color" content="#6d4aff">
 <link rel="manifest" href="/parents.webmanifest">
 <link rel="icon" href="/parents-icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="/parents-icon.svg">
+<link rel="apple-touch-icon" href="/parents-icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Kid clocks">
 <style>
-:root { --bg: #f3f1fa; --card: #fff; --text: #1d1a2b; --muted: #6b6683; --line: #e4e1ee; --accent: #6d4aff; --ok: #1f9d55; --warn: #b7791f; --bad: #d63a42; }
+:root { --bg: #f3f1fa; --card: #fff; --text: #1d1a2b; --muted: #6b6683; --line: #e4e1ee; --accent: #6d4aff; --on: #fff; --ok: #1f9d55; --warn: #b7791f; --bad: #d63a42; }
 @media (prefers-color-scheme: dark) {
-  :root { --bg: #12101c; --card: #1f1b2e; --text: #f3f0ff; --muted: #a49cc2; --line: #2f2a45; --accent: #a98bff; --ok: #3ddc84; --warn: #f0b34a; --bad: #ff7b82; color-scheme: dark; }
+  :root { --bg: #12101c; --card: #1f1b2e; --text: #f3f0ff; --muted: #a49cc2; --line: #2f2a45; --accent: #a98bff; --on: #17122b; --ok: #3ddc84; --warn: #f0b34a; --bad: #ff7b82; color-scheme: dark; }
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -22,7 +22,7 @@ main { max-width: 560px; margin: 0 auto; padding: max(14px, env(safe-area-inset-
 header { display: flex; align-items: center; gap: 12px; margin: 4px 2px 14px; }
 header h1 { font-size: 24px; margin: 0; flex: 1; }
 header small { display: block; font-size: 14px; color: var(--muted); font-weight: 400; }
-button, .btn { font: inherit; border: 0; border-radius: 12px; padding: 10px 14px; background: var(--accent); color: #fff; text-decoration: none; display: inline-block; cursor: pointer; }
+button, .btn { font: inherit; border: 0; border-radius: 12px; padding: 10px 14px; background: var(--accent); color: var(--on); text-decoration: none; display: inline-block; cursor: pointer; }
 .ghost { background: transparent; color: var(--accent); border: 1px solid var(--line); }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 16px; margin-bottom: 12px; }
 .kid h2 { margin: 0; font-size: 21px; display: flex; align-items: center; gap: 10px; }
@@ -41,8 +41,30 @@ h3 { font-size: 15px; color: var(--muted); margin: 22px 4px 8px; font-weight: 60
 .dev { display: flex; gap: 12px; align-items: center; }
 .dev .tt { flex: 1; min-width: 0; }
 .dev small { color: var(--muted); display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-form.pin { display: flex; gap: 8px; } form.pin input { flex: 1; font: inherit; font-size: 22px; letter-spacing: 4px; padding: 10px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+form.pin { display: flex; gap: 8px; } form.pin input { flex: 1; min-width: 0; font: inherit; font-size: 22px; letter-spacing: 4px; padding: 10px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
 .note { color: var(--muted); font-size: 14px; margin: 8px 4px; }
+.pick { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 10px; }
+.pick button { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 99px; padding: 9px 14px; min-height: 44px; font-size: 15px; }
+.pick button[aria-pressed="true"] { background: var(--accent); color: var(--on); border-color: var(--accent); }
+#msg h2 { font-size: 21px; margin: 0 0 10px; }
+input, textarea { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+#msg textarea { width: 100%; min-height: 76px; resize: vertical; display: block; margin-bottom: 10px; }
+.send { display: flex; gap: 8px; } .send input { flex: 1; min-width: 0; } .send button { min-width: 96px; }
+.sent { list-style: none; margin: 12px 0 0; padding: 0; } .sent:empty { display: none; }
+.sent li { border-top: 1px solid var(--line); padding: 8px 0; overflow-wrap: anywhere; } .sent small { display: block; color: var(--muted); }
+button:disabled { opacity: .5; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.quick { border-top: 1px solid var(--line); margin: 0 0 12px; }
+.quick summary { cursor: pointer; padding: 12px 0; min-height: 44px; font-weight: 600; }
+.set { display: flex; align-items: center; gap: 10px; min-height: 52px; }
+.set > span { flex: 1; min-width: 0; } .set small { display: block; color: var(--muted); }
+.set input[type="number"] { width: 84px; } .set input[type="range"] { flex: 1; padding: 0; accent-color: var(--accent); }
+.set output { min-width: 46px; text-align: right; }
+.sw { appearance: none; -webkit-appearance: none; flex: none; width: 52px; height: 32px; margin: 0; padding: 0; border-radius: 99px; background: var(--line); position: relative; cursor: pointer; }
+.sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; transition: left .15s; }
+.sw:checked { background: var(--accent); } .sw:checked::after { left: 23px; }
+.toast { position: fixed; left: 50%; bottom: max(20px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: max-content; max-width: calc(100% - 28px); background: var(--text); color: var(--bg); border-radius: 12px; padding: 11px 16px; }
+.toast:empty { display: none; }
 </style>
 </head>
 <body>
@@ -58,16 +80,30 @@ form.pin { display: flex; gap: 8px; } form.pin input { flex: 1; font: inherit; f
     <p class="bad" id="pin-msg"></p>
   </section>
 
+  <form class="card" id="msg" hidden>
+    <h2>Send a message</h2>
+    <div class="pick" id="to" role="group" aria-label="Who gets it"></div>
+    <textarea id="text" maxlength="200" placeholder="Pops up on their clock" aria-label="Message"></textarea>
+    <div class="pick" id="ready" role="group" aria-label="Ready-made messages"></div>
+    <div class="send"><input id="from" maxlength="30" placeholder="From (Mom, Dad…)" aria-label="From"><button id="send">Send</button></div>
+    <p class="note" id="msg-note" role="status"></p>
+    <ul class="sent" id="sent"></ul>
+  </form>
+
   <div id="kids"></div>
   <h3 id="dev-title" hidden>Devices</h3>
   <div id="devices"></div>
   <p class="note" id="foot"></p>
 </main>
+<div class="toast" id="toast" role="status"></div>
 <script>
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const ROLE = { home: "Home server", clock: "Kid's own clock" };
-const adminUrl = (d, hash = "") => (d.this ? "" : d.address) + "/admin" + hash;
+// A clock's own page. Linked clocks may know each other by a Tailscale address, which a phone that's only on
+// the home Wi-Fi can't open, so use the clock's Wi-Fi address unless this page came over Tailscale too.
+const own = (d) => (!location.hostname.startsWith("100.") && d.wifi) || d.address;
+const adminUrl = (d, hash = "") => (d.this ? "" : own(d)) + "/admin" + hash;
 const whose = (name) => name.endsWith("s") ? `${name}'` : `${name}'s`;
 
 function deviceLabel(d) {
@@ -115,19 +151,156 @@ function kidCard(k, d, alsoOn) {
       <div class="row"><span class="ic">📺</span><div><b class="${cc}">${ct}</b><small>${cs}</small></div></div>
       <div class="row"><span class="ic">🔊</span><div><b>${out}</b><small>Music up to ${esc(k.max_volume)}%</small></div></div>
     </div>` : `<p class="note">${esc(deviceLabel(d))} isn't answering. Is it plugged in and on Wi-Fi?</p>`}
-    <a class="btn" href="${esc(adminUrl(d))}">Open ${esc(whose(k.name))} settings</a>
+    ${quick(k, d)}
+    <a class="btn ghost" href="${esc(detail.has(d.id) ? "/admin" : adminUrl(d))}">All settings</a>
     ${plexLink && d.online ? ` <a class="btn ghost" href="${esc(adminUrl(d, "#plex"))}">Connect Plex</a>` : ""}
   </article>`;
 }
 
 function devCard(d) {
-  const sub = [d.address ? d.address.replace(/^https?:\/\//, "") : "", d.version ? `v${d.version}` : "", d.this ? "this page" : ""].filter(Boolean).join(" · ");
+  const sub = [own(d) ? own(d).replace(/^https?:\/\//, "") : "", d.version ? `v${d.version}` : "", d.this ? "this page" : ""].filter(Boolean).join(" · ");
   return `<div class="card dev">
     <span class="dot" style="background:var(${d.online ? "--ok" : "--bad"})"></span>
     <div class="tt"><b>${esc(deviceLabel(d))}</b> <span class="tag ${d.role}">${ROLE[d.role] || "Clock"}</span><small>${esc(sub)}</small>
       ${d.old ? `<small>Shows more here once it updates.</small>` : ""}</div>
     <a class="btn ghost" href="${esc(adminUrl(d))}">Open</a></div>`;
 }
+
+/* ---------- quick settings: each one saves by itself, on the kid's own clock ---------- */
+const detail = new Map();  // device id -> that device's /api/admin answer
+const base = (d) => (d.this ? "" : `/api/link/${d.id}`);
+const openCards = new Set();
+const DAY = { mon: "Mon", tue: "Tue", wed: "Wed", thu: "Thu", fri: "Fri", sat: "Sat", sun: "Sun" };
+function daysText(days) {
+  if (days === "once") return "Once";
+  const n = days.split(",");
+  return n.length === 7 ? "Every day" : days === "mon,tue,wed,thu,fri" ? "Weekdays" : days === "sat,sun" ? "Weekends" : n.map((x) => DAY[x]).join(", ");
+}
+const sw = (key, on, label) => `<input type="checkbox" role="switch" class="sw" data-set="${esc(key)}" aria-label="${esc(label)}" ${on ? "checked" : ""}>`;
+
+function quick(k, d) {
+  const s = detail.get(d.id)?.kids?.[k.key]?.settings;
+  if (!s) return "";
+  const c = s.cartoons || {}, id = `${d.id}/${k.key}`, vol = s.max_volume ?? 70;
+  return `<details class="quick" data-dev="${esc(d.id)}" data-kid="${esc(k.key)}" data-name="${esc(k.name)}" ${openCards.has(id) ? "open" : ""}>
+    <summary>Quick settings</summary>
+    ${(s.alarms || []).map((a) => `<div class="set"><span>${esc(a.label || "Alarm")}<small>${esc(daysText(a.days))}</small></span>
+      <input type="time" required data-set="alarm-time:${esc(a.id)}" value="${esc(a.time)}" aria-label="Alarm time">${sw(`alarm-on:${a.id}`, a.on, `${t12(a.time)} alarm`)}</div>`).join("")}
+    <label class="set"><span>Bedtime</span><input type="time" required data-set="bedtime" value="${esc(s.bedtime || "20:00")}"></label>
+    <label class="set"><span>OK to wake</span><input type="time" required data-set="wake" value="${esc(s.wake || "07:00")}"></label>
+    <div class="set"><span>Cartoons</span>${sw("tv-on", c.enabled !== false, "Cartoons")}</div>
+    <label class="set"><span>Cartoon minutes a day</span><input type="number" required inputmode="numeric" min="0" max="300" data-set="tv-min" value="${esc(c.minutes ?? 60)}"></label>
+    <div class="set"><span>Chores on the clock</span>${sw("chores", s.features?.chores !== false, "Chores on the clock")}</div>
+    <label class="set">Loudest music<input type="range" min="0" max="100" step="5" data-set="max_volume" value="${esc(vol)}"><output>${esc(vol)}%</output></label>
+  </details>`;
+}
+
+// What to send for one changed control. s is the kid's settings read just now: cartoons, features and alarms
+// are saved whole, so anything changed elsewhere in the meantime (or not shown here) has to go back with them.
+function change(key, v, s) {
+  const [what, id] = key.split(":");
+  if (id) {
+    if (!(s.alarms || []).some((a) => a.id === id)) throw new Error("That alarm is gone. Here's the latest.");
+    return ["alarms", { alarms: s.alarms.map((a) => (a.id === id ? { ...a, ...(what === "alarm-on" ? { on: v } : { time: v }) } : a)) }];
+  }
+  return ["settings", what === "tv-on" ? { cartoons: { ...s.cartoons, enabled: v } } : what === "tv-min" ? { cartoons: { ...s.cartoons, minutes: v } }
+    : what === "chores" ? { features: { ...s.features, chores: v } } : { [what]: v }];
+}
+const post = async (url, body) => {
+  const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
+  const d = await r?.json().catch(() => null);
+  if (!r?.ok || !d?.ok) throw new Error(d?.error && d.error !== "pin" ? d.error : "Couldn't reach the clock. Nothing changed.");
+};
+async function readDetail(d) {
+  const r = await fetch(`${base(d)}/api/admin`).catch(() => null);
+  if (!r?.ok) { detail.delete(d.id); return null; }
+  const got = await r.json().catch(() => null);
+  if (got) detail.set(d.id, got);
+  return got;
+}
+let fam = { devices: [] }, saving = Promise.resolve(), pending = 0, toastTimer;
+function toast(text) { $("#toast").textContent = text; clearTimeout(toastTimer); toastTimer = setTimeout(() => ($("#toast").textContent = ""), 4000); }
+function save(el) {
+  const box = el.closest(".quick"), { dev, kid, name } = box.dataset, key = el.dataset.set;
+  if (!el.checkValidity()) return toast(el.type === "number" ? "Pick 0 to 300 minutes." : "Pick a time.");
+  const v = el.type === "checkbox" ? el.checked : ["number", "range"].includes(el.type) ? Number(el.value) : el.value;
+  pending++;
+  saving = saving.then(async () => {  // one at a time, so two quick taps can't undo each other
+    const d = fam.devices.find((x) => x.id === dev);
+    try {
+      const now = await readDetail(d);
+      if (!now?.kids?.[kid]) throw new Error(`${whose(name)} clock isn't answering. Nothing changed.`);
+      const [path, body] = change(key, v, now.kids[kid].settings);
+      await post(`${base(d)}/api/admin/${path}`, { kid, ...body });
+      await readDetail(d);
+      toast(`Saved on ${whose(name)} clock`);
+    } catch (e) { toast(e.message); }
+    pending--;
+    if (!pending) drawKids();
+  });
+}
+$("#kids").addEventListener("change", (e) => { if (e.target.dataset.set) save(e.target); });
+$("#kids").addEventListener("input", (e) => { if (e.target.type === "range") e.target.nextElementSibling.textContent = `${e.target.value}%`; });
+$("#kids").addEventListener("toggle", (e) => {
+  const q = e.target, id = `${q.dataset.dev}/${q.dataset.kid}`;
+  if (q.isConnected) q.open ? openCards.add(id) : openCards.delete(id);
+}, true);
+// Draw again without pulling a control out from under a finger.
+const editing = () => pending || $("#kids").contains(document.activeElement) && document.activeElement.matches("input:not(.sw)");
+function drawKids() {
+  const a = document.activeElement, box = a?.closest?.(".quick"), at = box && [box.dataset.dev, box.dataset.kid, a.dataset.set];
+  render(fam);
+  if (at?.[2]) $(`.quick[data-dev="${at[0]}"][data-kid="${at[1]}"] [data-set="${at[2]}"]`)?.focus({ preventScroll: true });
+}
+
+/* ---------- messages: they pop up on the kid's clock, which looks for new ones every minute ---------- */
+const READY = [["🍽️", "Dinner's ready!"], ["👋", "Come see me, please"], ["👟", "Time to get ready"], ["❤️", "I love you!"]];
+let people = [], to = "all", emoji = "💌";
+const pressed = (on) => `aria-pressed="${on ? "true" : "false"}"`;
+function drawMsg() {
+  $("#msg").hidden = !people.length;
+  if (to !== "all" && !people.some((p) => p.id === to)) to = "all";
+  $("#to").innerHTML = (people.length > 1 ? [{ id: "all", k: { name: "Everyone" } }, ...people] : people)
+    .map((p) => `<button type="button" data-to="${esc(p.id)}" ${pressed(p.id === to || people.length === 1)}>${esc(p.k.name)}</button>`).join("");
+  // the same message to several kids is one line here
+  const rows = [];
+  for (const p of people) for (const n of detail.get(p.d.id)?.notes || []) {
+    if (n.to !== p.k.key && n.to !== "all") continue;
+    const at = new Date(n.at), same = rows.find((r) => r.text === n.text && r.from === n.from && Math.abs(r.at - at) < 60000 && !r.who.some((w) => w.id === p.id));
+    const who = { id: p.id, name: p.k.name, read: n.read?.[p.k.key] };
+    same ? same.who.push(who) : rows.push({ ...n, at, who: [who] });
+  }
+  const today = new Date().toDateString(), when = (x) => `${x.toDateString() === today ? "" : x.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" }) + ", "}${x.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
+  $("#sent").innerHTML = rows.sort((a, b) => b.at - a.at).slice(0, 4).map((r) => `<li>${esc(r.emoji)} ${esc(r.text)}<small>${esc(r.from ? `${r.from}, ` : "")}${esc(when(r.at))}</small>
+    ${r.who.map((w) => `<small class="${w.read ? "good" : ""}">${esc(w.name)} ${w.read ? `read it ${esc(when(new Date(w.read)))}` : "hasn't opened it yet"}</small>`).join("")}</li>`).join("");
+}
+function asleep(p) {  // the night screen holds messages back until morning
+  const d = detail.get(p.d.id), s = d?.kids?.[p.k.key]?.settings;
+  if (!s) return "";
+  const t = d.now.slice(11), bed = s.bedtime || "20:00", wake = s.wake || "07:00";
+  return (bed > wake ? t >= bed || t < wake : t >= bed && t < wake) ? `${whose(p.k.name)} night screen is on, so it shows after ${t12(wake)}.` : "";
+}
+$("#ready").innerHTML = READY.map(([e, t]) => `<button type="button" data-e="${e}">${esc(t)}</button>`).join("");
+$("#ready").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { $("#text").value = b.textContent; emoji = b.dataset.e; } });
+$("#text").addEventListener("input", () => { emoji = "💌"; });
+$("#to").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { to = b.dataset.to; drawMsg(); $(`#to [data-to="${to}"]`)?.focus(); } });
+try { $("#from").value = localStorage.getItem("from") || ""; } catch {}
+$("#msg").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const text = $("#text").value.trim(), from = $("#from").value.trim();
+  if (!text) { $("#msg-note").textContent = "Type a message first."; return $("#text").focus(); }
+  try { localStorage.setItem("from", from); } catch {}
+  const going = people.filter((p) => to === "all" || p.id === to || people.length === 1), failed = [], sent = [];
+  $("#send").disabled = true; $("#msg-note").textContent = "Sending…";
+  await Promise.all(going.map((p) => post(`${base(p.d)}/api/admin/note`, { to: p.k.key, text, from, emoji }).then(() => sent.push(p), () => failed.push(p))));
+  $("#send").disabled = false;
+  const names = (l) => l.map((p) => p.k.name).join(" and ");
+  $("#msg-note").textContent = [sent.length && `Sent to ${names(sent)}. It pops up within a minute.`, ...sent.map(asleep), failed.length && `Not sent to ${names(failed)}. Is that clock on and on Wi-Fi?`].filter(Boolean).join(" ");
+  if (!failed.length) { $("#text").value = ""; emoji = "💌"; }
+  else if (sent.length && failed.length === 1) to = failed[0].id;  // trying again shouldn't send it twice to the others
+  await Promise.all([...new Set(sent.map((p) => p.d))].map(readDetail));
+  drawMsg();
+});
 
 function render(fam) {
   const devs = fam.devices || [];
@@ -140,6 +313,14 @@ function render(fam) {
   }
   const kids = [...seen.values()].sort((a, b) => a.k.name.localeCompare(b.k.name));
   const offline = devs.filter((d) => !d.online || d.old);  // a clock we can't read kids from still gets a card
+  for (const { k, d } of kids) {  // what was just read or saved is newer than the overview
+    const x = detail.get(d.id)?.kids?.[k.key], c = x?.settings?.cartoons || {};
+    if (!x) continue;
+    k.next_alarm = x.next_alarm; k.max_volume = x.settings.max_volume ?? 70;
+    k.cartoons = { ...k.cartoons, on: c.enabled !== false, minutes: c.minutes ?? 60 };
+  }
+  people = kids.filter(({ d }) => d.online).map(({ k, d }) => ({ id: `${d.id}/${k.key}`, k, d }));
+  drawMsg();
   $("#kids").innerHTML = kids.map(({ k, d, also }) => kidCard(k, d, also)).join("")
     + offline.filter((d) => !(d.kids || []).length).map((d) => `<article class="card kid"><h2><span class="dot"></span>${esc(deviceLabel(d))}</h2>
       <div class="where"><span class="tag clock">Kid's own clock</span><span class="tag ${d.online ? "on" : "off"}">${d.online ? "● answering" : "● not answering"}</span></div>
@@ -164,7 +345,10 @@ async function load() {
   }
   if (!r || !r.ok) { $("#foot").textContent = "Couldn't reach the clocks. Are you on the home Wi-Fi?"; return; }
   $("#signin").hidden = true;
-  render(await r.json());
+  const got = await r.json();
+  await Promise.all(got.devices.filter((d) => d.online && (d.kids || []).length).map(readDetail));
+  fam = got;
+  if (!editing()) drawKids();
 }
 
 $("#pin-form").addEventListener("submit", async (e) => {

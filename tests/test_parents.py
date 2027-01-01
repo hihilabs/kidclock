@@ -24,7 +24,7 @@ class FakeClock(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/api/admin/status":
             FakeClock.seen_cookie = self.headers.get("Cookie")
-            body = json.dumps({"id": "aaaaaaaaaaaa", "name": "Aurora's clock", "role": "clock", "version": "0.6.0",
+            body = json.dumps({"id": "aaaaaaaaaaaa", "name": "Aurora's clock", "role": "clock", "version": "0.6.0", "address": "http://192.168.8.133:8790",
                                "kids": [{"key": "aurora", "name": "Aurora", "music": {"set_up": False, "on": False, "answering": False},
                                          "cartoons": {"on": True, "from": "07:00", "until": "19:30", "minutes": 60, "used": 5, "ok_now": True},
                                          "max_volume": 60, "output": "Speaker plug or built-in"}]}).encode()
@@ -102,6 +102,19 @@ class Parents(unittest.TestCase):
         self.assertEqual(aurora["kids"][0]["name"], "Aurora")
         self.assertEqual(FakeClock.seen_cookie, "kc_admin=tok-out")  # asked with the link's own token
         self.assertFalse(spare["online"])
+        self.assertEqual(aurora["wifi"], "http://192.168.8.133:8790")  # for a phone that's only on the home Wi-Fi
+
+    def test_wifi_address_is_a_home_one(self):
+        sys.path.insert(0, os.path.join(ROOT, "app"))
+        import parents
+        self.assertEqual(parents.wifi("http://192.168.8.133:8790"), "http://192.168.8.133:8790")
+        for bad in ("http://100.101.1.2:8790", "http://8.8.8.8:8790", "http://127.0.0.1:8790", "javascript:alert(1)", "http://192.168.8.133:8790/x", None):
+            self.assertEqual(parents.wifi(bad), "", bad)
+
+    def test_home_screen_icons_exist(self):
+        icons = [i["src"] for i in json.loads(self.get("/parents.webmanifest")[2])["icons"]] + ["/parents-icon-180.png"]
+        for src in icons:
+            self.assertEqual(self.get(src)[0], 200, src)
 
     def test_status_is_parents_only_once_a_pin_is_set(self):
         code, _, _ = self.get("/api/admin/status")  # no PIN on this home server yet: open, like /admin
