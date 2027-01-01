@@ -245,7 +245,7 @@ async function notForMe(x, on) {
 
 
 video.addEventListener("playing", () => { if (!tv.cur) return; $("tv-msg").hidden = true; tv.errors = 0; tv.lastBeat = Date.now(); showUi(); });
-video.addEventListener("ended", async () => { await beat("stopped"); playNext(); });
+video.addEventListener("ended", async () => { await beat("stopped"); if (!await restartCheck(true)) playNext(); });
 video.addEventListener("error", onError);
 
 async function openTv() {

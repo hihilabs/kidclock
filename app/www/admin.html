@@ -965,12 +965,12 @@ async function loadUpdates() {
   const newer = mine.filter((c) => c.u.latest && c.u.latest !== c.u.version);
   if (linked.length) hint("links", `${linked.map((x) => x.name).join(", ")}${newer.length ? ` · ${newer.length === 1 ? "an update" : `${newer.length} updates`} ready` : ""}`);
   $("#ups").innerHTML = ups.map((c) => `<div><b>${esc(c.name)}</b>: ${c.u
-    ? `${esc(c.u.version)}${c.u.latest && c.u.latest !== c.u.version ? ` → ${esc(c.u.latest)} ready` : ""} <span class="muted">${esc(c.busy ? "updating…" : c.u.message || "")}</span>`
+    ? `${esc(c.u.version)}${c.u.latest && c.u.latest !== c.u.version ? ` → ${esc(c.u.latest)} ready` : ""} <span class="muted">${esc(c.busy && !/end of the show/.test(c.u.message) ? "updating…" : c.u.message || "")}</span>`
     : c.away ? '<span class="muted">not answering (restarting?)</span>' : c.old ? '<span class="muted">update it from its own page first</span>'
     : '<span class="muted">updates from its own setup</span>'}</div>`).join("");
 }
 $("#update-all").addEventListener("click", async () => {
-  if (!confirm("Update every clock now? Each one restarts by itself when it has the new version.")) return;
+  if (!confirm("Update every clock now? Each one waits for the end of the show, says it will be right back, and restarts by itself.")) return;
   $("#update-all").disabled = true; $("#update-all-msg").textContent = "Asking each clock…";
   const asked = await Promise.all(ups.filter((c) => c.u).map(async (c) => {
     const r = await post(`${c.base}/api/update/now`, {}).catch(() => ({}));

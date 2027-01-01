@@ -184,6 +184,8 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: non
 .note-ok { margin-top: 12px; font-size: 34px; padding: 16px 40px; border-radius: 999px; background: var(--kid); color: #160f26; }
 
 /* message Mom & Dad */
+.overlay.back-soon { z-index: 35; background: radial-gradient(circle at 50% 110%, #6d4aff, #2b1a66 60%, #12101c); color: #fff; gap: 14px; padding: 24px; }
+.back-soon .note-from { color: rgb(255 255 255 / .85); }
 .overlay.talk-sheet { z-index: 15; background: rgb(10 8 24 / .92); }
 .talk-title { font-size: 40px; margin-bottom: 20px; }
 .talk-grid { display: grid; grid-template-columns: repeat(3, 230px); gap: 18px; }

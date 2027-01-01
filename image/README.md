@@ -49,7 +49,8 @@ steps there; Wi-Fi comes last, because joining it closes KidClock-Setup.
   *Make a network report* shows what's going on (no passwords in it).
 - **Forgot the PIN?** Put the SD card in a computer and make an empty file called `reset-pin` on the small
   `bootfs` drive. Back in the clock, it asks for a new PIN. Nothing else changes.
-- **Updates:** once a day the clock checks this repo's latest release. If the new version doesn't
+- **Updates:** once a day the clock checks this repo's latest release. A new one waits until the show, story or
+  alarm is over; then the screen says "We'll be right back!" for about a minute. If the new version doesn't
   start within a minute it goes back to the old one and skips that version. The parent page shows
   the version and has "Check for an update now" and an on/off switch.
 - **Offline:** chores, alarms, the clock and photos already on it keep working without internet.

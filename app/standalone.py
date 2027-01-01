@@ -186,6 +186,16 @@ def local_url():
     return f"http://{kid}-clock.local" + ("" if PORT80["on"] else ":8790/admin") if configured() and kid else None
 
 
+# Updates wait for a quiet moment. The updater (pi/kidclock-update) asks; the screen answers once nothing is
+# playing and no alarm is near, after showing "We'll be right back". See restartCheck() in www/app.js.
+RESTART = {"asked": False, "ready": False, "screen": time.time()}  # screen: when it last looked
+SCREEN_GONE = 90  # seconds without a look: nobody is watching this screen
+
+
+def restart_state():
+    return {"wanted": RESTART["asked"], "ready": RESTART["asked"] and (RESTART["ready"] or time.time() - RESTART["screen"] > SCREEN_GONE)}
+
+
 def refresh_helpers():
     """At start: an update only restarts this server. If the Bluetooth helper or the kiosk still runs
     the code from before, stop it; both come back by themselves within seconds with the new one."""
@@ -286,6 +296,10 @@ def handle_get(h, u, q):
     # online; every name resolves to this clock, so send it to setup and the phone shows it.
     if not configured() and host and host not in ("127.0.0.1", "localhost", HOTSPOT_IP) and not re.match(r"^[\d.]+$", host) and not host.endswith(".local"):
         return redirect(h, f"http://{HOTSPOT_IP}:8790/setup.html")
+    if u.path == "/api/restart" and is_local(h):
+        if q.get("screen"):
+            RESTART["screen"] = time.time()
+        return send_json(h, restart_state())
     if u.path == "/api/setup/status":
         if configured() and not is_parent(h):
             return send_json(h, {"configured": True})
@@ -342,6 +356,12 @@ def handle_post(h, u, data):
         return send_json(h, {"ok": ok}, headers=signed_in() if ok else ())
     if not STANDALONE:
         return False
+    if u.path == "/api/restart" and is_local(h):
+        if "ask" in data:
+            RESTART.update(asked=bool(data["ask"]), ready=False)
+        elif data.get("ready") and RESTART["asked"]:
+            RESTART["ready"] = True
+        return send_json(h, restart_state())
     if u.path == "/api/setup/pin":  # only on the clock's own screen, and only after the SD card reset
         pin = str(data.get("pin", ""))
         if not is_local(h) or not os.path.exists(reset_flag()):

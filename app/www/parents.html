@@ -46,11 +46,12 @@ form.pin { display: flex; gap: 8px; } form.pin input { flex: 1; min-width: 0; fo
 .pick { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 10px; }
 .pick button { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 99px; padding: 9px 14px; min-height: 44px; font-size: 15px; }
 .pick button[aria-pressed="true"] { background: var(--accent); color: var(--on); border-color: var(--accent); }
-#msg h2 { font-size: 21px; margin: 0 0 10px; }
+#msg h2, #news-card h2 { font-size: 21px; margin: 0 0 10px; }
 input, textarea { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
 #msg textarea { width: 100%; min-height: 76px; resize: vertical; display: block; margin-bottom: 10px; }
 .send { display: flex; gap: 8px; } .send input { flex: 1; min-width: 0; } .send button { min-width: 96px; }
 .sent { list-style: none; margin: 12px 0 0; padding: 0; } .sent:empty { display: none; }
+#news { margin-top: 0; } #news li:first-child { border-top: 0; padding-top: 0; } .new { background: var(--accent); color: var(--on); font-size: 13px; border-radius: 99px; padding: 2px 8px; }
 .sent li { border-top: 1px solid var(--line); padding: 8px 0; overflow-wrap: anywhere; } .sent small { display: block; color: var(--muted); }
 button:disabled { opacity: .5; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
@@ -78,6 +79,11 @@ button:disabled { opacity: .5; }
     <p><b>Parent PIN</b><br><small class="note" id="signin-where"></small></p>
     <form class="pin" id="pin-form"><input id="pin" type="password" inputmode="numeric" autocomplete="current-password" aria-label="Parent PIN"><button>Open</button></form>
     <p class="bad" id="pin-msg"></p>
+  </section>
+
+  <section class="card" id="news-card" hidden>
+    <h2>From the kids</h2>
+    <ul class="sent" id="news"></ul>
   </section>
 
   <form class="card" id="msg" hidden>
@@ -255,6 +261,19 @@ function drawKids() {
 
 /* ---------- messages: they pop up on the kid's clock, which looks for new ones every minute ---------- */
 const READY = [["🍽️", "Dinner's ready!"], ["👋", "Come see me, please"], ["👟", "Time to get ready"], ["❤️", "I love you!"]];
+const today = () => new Date().toDateString();
+const when = (x) => `${x.toDateString() === today() ? "" : x.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" }) + ", "}${x.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
+
+/* What the kids sent, and alarms that need a parent: kept on each clock, so this works without Discord or ntfy. */
+let seenNews = null;  // what this phone had seen before the page was opened
+try { seenNews = new Set(JSON.parse(localStorage.getItem("seenNews")) || []); } catch { seenNews = new Set(); }
+function drawNews() {
+  const rows = fam.devices.filter((d) => d.online).flatMap((d) => (detail.get(d.id)?.news || []).map((n) => ({ ...n, at: new Date(n.at) })))
+    .sort((a, b) => b.at - a.at).slice(0, 6);
+  $("#news-card").hidden = !rows.length;
+  $("#news").innerHTML = rows.map((n) => `<li><b class="${n.tags === "warning" ? "bad" : ""}">${esc(n.title)}</b> ${seenNews.has(n.id) ? "" : `<span class="new">New</span>`}<br>${esc(n.text)}<small>${esc(when(n.at))}</small></li>`).join("");
+  if (rows.length && !document.hidden) try { localStorage.setItem("seenNews", JSON.stringify([...new Set([...rows.map((n) => n.id), ...seenNews])].slice(0, 200))); } catch {}
+}
 let people = [], to = "all", emoji = "💌";
 const pressed = (on) => `aria-pressed="${on ? "true" : "false"}"`;
 function drawMsg() {
@@ -270,7 +289,6 @@ function drawMsg() {
     const who = { id: p.id, name: p.k.name, read: n.read?.[p.k.key] };
     same ? same.who.push(who) : rows.push({ ...n, at, who: [who] });
   }
-  const today = new Date().toDateString(), when = (x) => `${x.toDateString() === today ? "" : x.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" }) + ", "}${x.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
   $("#sent").innerHTML = rows.sort((a, b) => b.at - a.at).slice(0, 4).map((r) => `<li>${esc(r.emoji)} ${esc(r.text)}<small>${esc(r.from ? `${r.from}, ` : "")}${esc(when(r.at))}</small>
     ${r.who.map((w) => `<small class="${w.read ? "good" : ""}">${esc(w.name)} ${w.read ? `read it ${esc(when(new Date(w.read)))}` : "hasn't opened it yet"}</small>`).join("")}</li>`).join("");
 }
@@ -319,6 +337,7 @@ function render(fam) {
     k.next_alarm = x.next_alarm; k.max_volume = x.settings.max_volume ?? 70;
     k.cartoons = { ...k.cartoons, on: c.enabled !== false, minutes: c.minutes ?? 60 };
   }
+  drawNews();
   people = kids.filter(({ d }) => d.online).map(({ k, d }) => ({ id: `${d.id}/${k.key}`, k, d }));
   drawMsg();
   $("#kids").innerHTML = kids.map(({ k, d, also }) => kidCard(k, d, also)).join("")

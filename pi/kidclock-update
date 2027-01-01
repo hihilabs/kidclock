@@ -97,6 +97,32 @@ find "$new.part" -name __pycache__ -prune -exec rm -rf {} +
 rm -rf "$new"; mv "$new.part" "$new"
 chown -R "$USER_NAME:" "$new"
 
+# Not in the middle of a show: ask the screen, which answers once nothing is playing (or nobody's there)
+# and it has said "We'll be right back". If it's busy for hours, leave it for the next check.
+RESTART=http://127.0.0.1:8790/api/restart
+ask() { curl -sf -m 5 -H "Content-Type: application/json" -d "{\"ask\": $1}" "$RESTART" >/dev/null; }
+if ask true; then
+  status "$tag is ready. It goes in at the end of the show, when nothing is playing." "$tag"
+  end=$((SECONDS + ${KIDCLOCK_UPDATE_WAIT:-10800}))
+  while :; do
+    r=$(curl -s -m 5 "$RESTART")
+    case "$r" in
+      *'"ready": true'*) break ;;
+      *'"wanted": false'*) ask true ;;  # the clock restarted in the meantime
+      *'"wanted"'*) ;;
+      *) break ;;  # it isn't running: nothing to interrupt
+    esac
+    if [ $SECONDS -ge $end ]; then
+      ask false
+      rm -rf "$new"
+      status "The clock was busy, so $tag waits for the next check." "$tag"
+      exit 0
+    fi
+    sleep 3
+  done
+  rm -f "$FORCE"  # asked again while waiting: this is that update
+fi
+
 prev=$(readlink "$K/current")
 switch() { ln -sfn "$1" "$K/current.new" && mv -T "$K/current.new" "$K/current"; chown -h "$USER_NAME:" "$K/current"; }
 install -m 755 "$new/pi/kidclock-sys" /usr/local/sbin/kidclock-sys.new && mv /usr/local/sbin/kidclock-sys.new /usr/local/sbin/kidclock-sys

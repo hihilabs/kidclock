@@ -85,11 +85,27 @@ def notifies():
     return bool(load("config.json", {}).get("ntfy_topic") or load("secrets.json", {}).get("discord_webhook"))
 
 
-def notify(title, message, tags="white_check_mark", pi=False):
+NEWS_LOCK = threading.Lock()  # not LOCK: notify() is often called while that one is held
+
+
+def add_news(title, message, tags):
+    """Keep it for the parents' app (/parents), which needs no Discord or ntfy. Not what the app shows
+    anyway (read notes, chores so far) or a test."""
+    if tags in ("heart", "clipboard", "bell"):
+        return
+    with NEWS_LOCK:
+        rows = load("news.json", [])
+        rows.append({"id": os.urandom(4).hex(), "at": datetime.now().isoformat(timespec="seconds"), "title": title, "text": message, "tags": tags})
+        save("news.json", rows[-60:])
+
+
+def notify(title, message, tags="white_check_mark", pi=False, keep=True):
     """ntfy push plus the family Discord channel (webhook in secrets.json). On a Pi only events
     the Pi owns are sent (pi=True: chores done, kid messages); the hub sends the rest."""
     if HUB and not pi:
         return
+    if keep:  # a linked clock's news stays on that clock
+        add_news(title, message, tags)
     if not notifies() and links.talker():  # none set up here, but a linked clock has them
         threading.Thread(target=links.say, args=(title, message, tags), daemon=True).start()
         return
@@ -973,7 +989,7 @@ class Handler(SimpleHTTPRequestHandler):
         super().__init__(*a, directory=WWW, **kw)
 
     def log_message(self, fmt, *args):
-        if not self.path.startswith(("/api/chores?", "/api/player/", "/api/photos", "/photos/", "/api/music/now", "/api/art", "/api/calibrate?", "/api/extras", "/api/config", "/api/bt/", "/api/cartoons/hls/", "/api/cartoons/progress", "/api/grocery", "/api/sync", "/api/stories/", "/version.txt", "/sw.js", "/api/clock")):
+        if not self.path.startswith(("/api/chores?", "/api/player/", "/api/photos", "/photos/", "/api/music/now", "/api/art", "/api/calibrate?", "/api/extras", "/api/config", "/api/bt/", "/api/cartoons/hls/", "/api/cartoons/progress", "/api/grocery", "/api/sync", "/api/stories/", "/api/restart", "/version.txt", "/sw.js", "/api/clock")):
             super().log_message(fmt, *args)
 
     keep = "no-cache"
@@ -1057,7 +1073,8 @@ class Handler(SimpleHTTPRequestHandler):
             kid.update(stage_now=alarms.stage_of(kid), light=alarms.light(kid),
                        stories_ready=stories.ready(q.get("kid", "")) and stories.clean_settings(kid.get("stories"))["enabled"])
             return self.json({"lat": cfg.get("lat"), "lon": cfg.get("lon"), "kid": kid, "holiday": holidays.for_page(kid),
-                              "can_message": notifies() or bool(links.talker()),
+                              "can_message": notifies() or bool(links.talker()) or not HUB,  # at least in the parents' app
+                              "can_push": notifies() or bool(links.talker()),
                               "admin_url": f"{HUB}/admin" if HUB else None, "local": bool(HUB),
                               "hub_ok": HUB_UP["ok"] if HUB else True, **standalone.config_extra(self)})
         if u.path == "/api/photos":
@@ -1130,7 +1147,7 @@ class Handler(SimpleHTTPRequestHandler):
                               "discord_set": bool(load("secrets.json", {}).get("discord_webhook")),
                               "summary_time": cfg.get("summary_time", "19:30"),
                               "kids": kids, "countdowns": cds, "calendar_ics": cfg.get("calendar_ics", ""),
-                              "notes": load("notes.json", [])[-8:], "ntfy_topic": cfg.get("ntfy_topic"),
+                              "notes": load("notes.json", [])[-8:], "news": load("news.json", [])[-20:], "ntfy_topic": cfg.get("ntfy_topic"),
                               "ntfy_server": cfg.get("ntfy_server", "https://ntfy.sh")})
         if u.path == "/api/extras":
             kid = safe_kid(q.get("kid", ""))

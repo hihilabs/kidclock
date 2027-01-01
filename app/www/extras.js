@@ -273,8 +273,8 @@ $("talk").addEventListener("click", () => { $("talk-msg").textContent = ""; $("t
 $("talk-close").addEventListener("click", () => ($("talk-sheet").hidden = true));
 document.querySelectorAll("[data-msg]").forEach((b) => b.addEventListener("click", async () => {
   const r = await postJSON("/api/kid-message", { kid: KID, msg: b.dataset.msg }).catch(() => ({}));
-  $("talk-msg").textContent = r.ok ? "Sent to Mom & Dad ✓" : r.wait ? "Sent already, give them a moment 💛" : "Couldn't send. Try again.";
-  if (r.ok) setTimeout(() => ($("talk-sheet").hidden = true), 2500);
+  $("talk-msg").textContent = r.ok && cfg.can_push === false ? "It's in Mom & Dad's app ✓ Need them now? Go find them." : r.ok ? "Sent to Mom & Dad ✓" : r.wait ? "Sent already, give them a moment 💛" : "Couldn't send. Try again.";
+  if (r.ok) setTimeout(() => ($("talk-sheet").hidden = true), cfg.can_push === false ? 5000 : 2500);
 }));
 
 /* ---------- look settings on the touchscreen ---------- */

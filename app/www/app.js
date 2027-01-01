@@ -452,6 +452,34 @@ async function checkVersion() {
   } catch {}
 }
 
+/* ---------- an update waits for the end of the show, then says so ---------- */
+let pausedAt = 0, backSoon = false;
+function screenBusy() {
+  if (!$("ring").hidden || !$("calib").hidden || (window.alarmIn?.() ?? 99) < 10 || window.storyPlaying?.()) return true;
+  if (!$("tv").hidden && tv.cur) {  // playing, or paused only just now
+    pausedAt = video.paused ? pausedAt || Date.now() : 0;
+    return !pausedAt || Date.now() - pausedAt < 5 * 60e3;
+  }
+  pausedAt = 0;
+  return Date.now() - lastTouch < 60e3;
+}
+// showOver: an episode just ended, so now is the moment. True if the clock is about to restart.
+async function restartCheck(showOver = false) {
+  if (!cfg.standalone || backSoon) return backSoon;
+  const r = await getJSON("/api/restart?screen=1").catch(() => null);
+  if (!r?.wanted || backSoon || (showOver ? !$("ring").hidden || (window.alarmIn?.() ?? 99) < 10 : screenBusy())) return backSoon;
+  backSoon = true;
+  const night = !$("night").hidden;
+  $("back-soon").hidden = night;  // don't light up a dark room
+  setTimeout(() => postJSON("/api/restart", { ready: true }).catch(() => {}), night ? 0 : 6000);  // time to read it
+  const wait = setInterval(async () => {
+    await checkVersion();  // the new version is up: this reloads the page
+    const s = await getJSON("/api/restart?screen=1").catch(() => null);
+    if (s && !s.wanted) { clearInterval(wait); backSoon = false; $("back-soon").hidden = true; }  // called off, or it went back to the old version
+  }, 3000);
+  return true;
+}
+
 /* ---------- boot ---------- */
 async function loadConfig() {
   try { cfg = await getJSON(`/api/config?kid=${KID}`); store.set("cfg", cfg); }
@@ -471,7 +499,8 @@ async function loadConfig() {
   loadChores(); setInterval(loadChores, 30 * 1000);
   pollMusic(); setInterval(pollMusic, 2000);
   setInterval(loadConfig, 60 * 1000);  // a new alarm from the parent page gets here within a minute
-  setInterval(checkVersion, 60 * 1000);
+  checkVersion(); setInterval(checkVersion, 60 * 1000);
+  setInterval(restartCheck, 10 * 1000);
   loadPhotos(); setInterval(loadPhotos, 60 * 60 * 1000);
   setInterval(photoCheck, 5000);
   setInterval(checkCalRequest, 5000);

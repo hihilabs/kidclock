@@ -22,6 +22,8 @@ one page, and one button updates them all.
 `http://<hub>:8790/parents`) and add it to the home screen. It sends messages that pop up on the clocks and
 changes alarms, bedtime, cartoons, chores and volume, over the home Wi-Fi only: no account, no app store,
 no internet. Link the clocks first to see every kid in one place.
+**From the kids** in the app shows their messages and alarms that didn't ring or are still going, so Discord and
+ntfy are optional. The app can't buzz a phone; set one of those up if you want that.
 
 ## Two ways to run it
 
@@ -137,7 +139,7 @@ back when the hub returns.
 
 ## Optional extras
 
-**Notifications.** On the parent page, paste a Discord channel webhook (channel settings →
+**Notifications on your phone.** The parents' app shows all the news when you open it. To get a buzz as well, on the parent page, paste a Discord channel webhook (channel settings →
 Integrations → Webhooks → New Webhook → Copy Webhook URL), and/or set an
 [ntfy](https://ntfy.sh) topic in `data/config.json` (`ntfy_topic`; pick something long and random,
 since anyone who knows a public ntfy topic can read it). You get a note when chores are done and an

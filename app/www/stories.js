@@ -227,6 +227,7 @@
     return true;
   };
   window.storyStop = () => unload();
+  window.storyPlaying = () => Boolean(st) && !au.paused;  // an update waits for this
   window.storyPause = () => { if (st && !au.paused) pause(); };  // an alarm is ringing
   window.storyPlaying = () => !!st && !au.paused;
 

@@ -333,7 +333,7 @@ def handle(h, method, u, q=None, data=None, client=""):
         h.json(d, code)
     elif method == "POST" and u.path == "/api/admin/links/say":  # a linked clock has news for the parents
         if notifies():
-            notify(str(data.get("title", ""))[:100], str(data.get("message", ""))[:1500], re.sub(r"[^a-z_,]", "", str(data.get("tags", "")))[:60] or "bell")
+            notify(str(data.get("title", ""))[:100], str(data.get("message", ""))[:1500], re.sub(r"[^a-z_,]", "", str(data.get("tags", "")))[:60] or "bell", keep=False)
         h.json({"ok": notifies()})
     elif method == "POST" and u.path == "/api/admin/links/remove":
         drop(str(data.get("id", "")))
