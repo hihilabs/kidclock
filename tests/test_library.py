@@ -126,6 +126,26 @@ class Library(unittest.TestCase):
             self.assertEqual(len({a, b, c}), 3)
         self.assertEqual(set(picks), {"10", "11", "12", "13", "14", "15"})
 
+    def test_a_big_series_never_runs_one_after_another(self):
+        for i in range(12):
+            rk = str(40 + i)
+            self.shows.append({"ratingKey": rk, "title": f"Planet {i}", "Genre": ANIM})
+            self.eps[rk] = eps(rk, {1: 2})
+        for i in range(10):  # a third of the shelf is one series
+            rk = str(60 + i) if i != 9 else "80"
+            self.shows.append({"ratingKey": rk, "title": f"Galaxy Kids: Part {i}", "Genre": ANIM})
+            self.eps[rk] = eps(rk, {1: 2})
+        self.shows[-1].update(title="ギャラクシー・二", slug="galaxy-kids-two")
+        names = {s["ratingKey"]: library.family(s) for s in self.shows}
+        picks = [names[library.surprise("rory", self.found, "tok")["grandparentRatingKey"]] for _ in range(300)]
+        at = [i for i, f in enumerate(picks) if f == ("galaxy", "kids")]
+        self.assertGreater(len(at), 20)                                # still in the mix
+        self.assertGreaterEqual(min(b - a for a, b in zip(at, at[1:])), 3)  # but always spread out
+
+    def test_a_family_is_the_start_of_the_name(self):
+        self.assertEqual(library.family({"title": "The Looney Tunes Show"}), ("looney", "tunes"))
+        self.assertEqual(library.family({"title": "ギャラクシー", "slug": "galaxy-kids-visions"}), ("galaxy", "kids"))
+
     def test_surprises_skip_what_is_hidden_put_away_or_watched(self):
         self.hide("Galaxy Kids", "Galaxy Kids: Academy", "Galaxy Kids: Rebels")
         library.set_nope("rory", "Kite School", True)

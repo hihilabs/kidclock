@@ -152,17 +152,28 @@ def following(kid, rk, found, tok):
     return eps[at + 1] if at + 1 < len(eps) else None
 
 
+def family(show):
+    """What a show's name starts with, so a series with many spin-offs counts as one. Plex's English
+    name comes first: it covers a show whose title is in another language."""
+    words = re.findall(r"\w+", (show.get("slug") or show["title"]).lower().replace("-", " "))
+    return tuple(words[words[:1] in (["the"], ["a"]):][:2])
+
+
 def surprise(kid, found, tok):
     """A show picked at random and the next unseen episode of it. Going through them A to Z got kids
-    stuck among shows that sort together (ten in a row that start with the same two words), so each
-    pick is random, and a show doesn't come back until half of the others have had a turn."""
+    stuck among shows that sort together (ten in a row from one series), so each pick is random, a
+    show doesn't come back until half of the others have had a turn, and after one from a series the
+    next few come from elsewhere."""
     no = nope(kid)
     shows = [m for m in allowed(kid, found)["show"]
              if m["title"].lower() not in no and m.get("viewedLeafCount", 0) < m.get("leafCount", 0)]
     recent = RECENT.setdefault(kid, [])
     del recent[:-max(1, len(shows) // 2)]
+    names = {m["ratingKey"]: family(m) for m in found["show"]}
     while shows:
-        show = random.choice([m for m in shows if m["ratingKey"] not in recent] or shows)
+        fresh = [m for m in shows if m["ratingKey"] not in recent] or shows
+        just = {names.get(rk) for rk in recent[-5:]}
+        show = random.choice([m for m in fresh if names[m["ratingKey"]] not in just] or fresh)
         recent.append(show["ratingKey"])
         ep = up_next(leaves(show["ratingKey"], tok))
         if ep and not ep.get("viewCount"):
