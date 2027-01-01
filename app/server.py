@@ -647,7 +647,7 @@ def kid_favorites(kid, tok):
 
 def next_cartoon(kid):
     """"Surprise me": on a holiday, something about the holiday. Otherwise an unwatched episode of a
-    random show; when everything is watched, a random favorite."""
+    random show, and about one time in three a favorite; when everything is watched, a random favorite."""
     tok = kid_server_token(kid)
     try:
         themed = holiday_cartoons(kid, tok)
@@ -656,10 +656,14 @@ def next_cartoon(kid):
         themed = []
     if themed:
         return holidays.pick(kid, themed), False
+    favs = kid_favorites(kid, tok)
+    if random.randrange(library.FAVORITE_TURNS) == 0:
+        fav = library.favorite(kid, favs, tok)
+        if fav:
+            return fav, False
     ep = library.surprise(kid, animated(kid, tok), tok)
     if ep:
         return ep, False
-    favs = kid_favorites(kid, tok)
     return (random.choice(favs), True) if favs else (None, False)
 
 

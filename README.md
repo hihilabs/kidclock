@@ -161,7 +161,7 @@ with one button.
 
 **Cartoons.** With Plex set up, the 📺 button opens a shelf of posters: every show and movie tagged
 Animation that the kid's Plex profile can see. They tap a show and an episode, and the show carries on
-from there; 🎲 **Surprise me** picks for them, a different show each time. 👎 **Not for me** puts a show
+from there; 🎲 **Surprise me** picks for them, a different show each time, and what they starred more often. 👎 **Not for me** puts a show
 away (they can take it back). Turn it on per kid on the parent page, with allowed hours and minutes per
 day. The same 📺 tile lists everything they can pick from: untick what they shouldn't see, or search
 for a word ("galaxy") and hide everything it finds at once. Only the clock changes, nothing in Plex.

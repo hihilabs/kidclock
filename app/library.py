@@ -16,6 +16,7 @@ plex = None           # plex(path, token, method="GET")
 art_url = None        # art_url(path, size)
 
 GENRE = "Animation"
+FAVORITE_TURNS = 3    # about one surprise in this many is a favorite
 RECENT = {}           # kid -> ratingKeys of the shows played lately, so surprises keep moving
 
 
@@ -157,6 +158,23 @@ def family(show):
     name comes first: it covers a show whose title is in another language."""
     words = re.findall(r"\w+", (show.get("slug") or show["title"]).lower().replace("-", " "))
     return tuple(words[words[:1] in (["the"], ["a"]):][:2])
+
+
+def favorite(kid, favs, tok):
+    """One of their favorites for a surprise: the starred episode or film itself, or the next unseen
+    episode of a starred show. Never from a show that was just on. None if they have none to play."""
+    just, no = RECENT.setdefault(kid, [])[-2:], nope(kid)
+    show = lambda m: m.get("grandparentRatingKey") or m["ratingKey"]
+    ok = [m for m in favs if show(m) not in just and m.get("grandparentTitle", m.get("title", "")).lower() not in no]
+    if not ok:
+        return None
+    pick = random.choice(ok)
+    RECENT[kid].append(show(pick))
+    if pick.get("grandparentRatingKey") and random.random() < 0.5:
+        ep = up_next(leaves(show(pick), tok))
+        if ep and not ep.get("viewCount"):
+            return ep
+    return pick
 
 
 def surprise(kid, found, tok):

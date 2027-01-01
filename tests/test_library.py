@@ -146,6 +146,21 @@ class Library(unittest.TestCase):
         self.assertEqual(library.family({"title": "The Looney Tunes Show"}), ("looney", "tunes"))
         self.assertEqual(library.family({"title": "ギャラクシー", "slug": "galaxy-kids-visions"}), ("galaxy", "kids"))
 
+    def test_favorites_bring_the_star_and_more_of_its_show(self):
+        star = self.eps["12"][2]
+        star.update(viewCount=1, grandparentTitle="Galaxy Kids: Academy")
+        got = []
+        for _ in range(60):
+            library.RECENT["rory"] = ["10", "11"]  # two other shows since
+            got.append(self.rk(library.favorite("rory", [star], "tok")))
+        self.assertEqual(set(got), {star["ratingKey"], "12101"})  # the starred one, and the next unseen
+        self.assertIsNone(library.favorite("rory", [star], "tok"))  # not twice in a row
+        library.RECENT.clear()
+        library.set_nope("rory", "Galaxy Kids: Academy", True)
+        self.assertIsNone(library.favorite("rory", [star], "tok"))
+        self.assertIsNone(library.favorite("rory", [], "tok"))
+        self.assertEqual(self.rk(library.favorite("rory", [self.films[0]], "tok")), "70")
+
     def test_surprises_skip_what_is_hidden_put_away_or_watched(self):
         self.hide("Galaxy Kids", "Galaxy Kids: Academy", "Galaxy Kids: Rebels")
         library.set_nope("rory", "Kite School", True)
