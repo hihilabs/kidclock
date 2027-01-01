@@ -22,6 +22,7 @@ from urllib.parse import urlparse, parse_qs
 import alarms
 import grocery
 import holidays
+import library
 import links
 import music
 import parents
@@ -537,14 +538,12 @@ def nasa_picture():
     return cached
 
 
-# ---------- cartoon mode: the next unwatched animated episode, played as the kid ----------
+# ---------- cartoon mode: animated shows and films, played as the kid (the shelf is app/library.py) ----------
 # Episodes play under the kid's own Plex profile, so their restrictions apply and their watched
 # marks and progress land in their history. Plex turns each file into 720p H.264 HLS on the hub,
 # and the Pi gets it through /api/cartoons/hls/<kid>/..., so the page never sees a Plex token.
-CARTOON_GENRES = {"Animation"}
 SERVER_TOKENS = {}   # kid -> (Plex server token for the kid's profile, fetched_at)
-SHOW_CACHE = {}      # kid -> (fetched_at, [show metadata])
-LAST_SHOW = {}       # kid -> ratingKey of the show played last, so shows take turns
+SHOW_CACHE = {}      # kid -> (fetched_at, {"show": [...], "movie": [...]}) from library.animated
 HOLIDAY_CACHE = {}   # kid -> (fetched_at, holiday key, [today's holiday episodes and films])
 
 
@@ -580,20 +579,13 @@ def cartoon_status(kid):
     return {**s, "ok": reason is None, "reason": reason, "seconds_left": left}
 
 
-def animated_shows(kid, tok, fresh=False):
-    at, shows = SHOW_CACHE.get(kid, (0, None))
-    if fresh or shows is None or time.time() - at > 600:
-        shows = []
-        for sec in plex("/library/sections", tok)["MediaContainer"].get("Directory", []):
-            if sec.get("type") != "show":
-                continue
-            for m in plex(f"/library/sections/{sec['key']}/all", tok)["MediaContainer"].get("Metadata", []):
-                if CARTOON_GENRES & {g["tag"] for g in m.get("Genre", [])}:
-                    shows.append(m)
-        SHOW_CACHE[kid] = (time.time(), shows)
-    # the parent's "never show these" list applies straight away, cache or not
-    hidden = kid_hidden(kid)
-    return [m for m in shows if m["title"].lower() not in hidden]
+def animated(kid, tok):
+    """Everything animated the kid's profile can see, before the parent's list (library.allowed)."""
+    at, found = SHOW_CACHE.get(kid, (0, None))
+    if found is None or time.time() - at > 600:
+        found = library.animated(tok)
+        SHOW_CACHE[kid] = (time.time(), found)
+    return found
 
 
 def fav_name(kid):
@@ -632,11 +624,6 @@ def toggle_favorite(kid, rk):
     return True
 
 
-def kid_hidden(kid):
-    """The parent's "never show these" titles, lower case."""
-    return {t.strip().lower() for t in load("config.json", {}).get("kids", {}).get(kid, {}).get("cartoons", {}).get("hide", [])}
-
-
 def holiday_cartoons(kid, tok):
     """On a holiday (app/holidays.py): the episodes and films about it that this kid may watch."""
     h = holidays.today(load("config.json", {}).get("kids", {}).get(kid, {}))
@@ -644,15 +631,23 @@ def holiday_cartoons(kid, tok):
         return []
     at, key, items = HOLIDAY_CACHE.get(kid, (0, None, None))
     if key != h["key"] or time.time() - at > 600:
-        items = holidays.cartoons(plex, tok, animated_shows(kid, tok), kid_hidden(kid), h["words"])
+        items = holidays.cartoons(plex, tok, library.allowed(kid, animated(kid, tok))["show"], library.hidden(kid), h["words"])
         HOLIDAY_CACHE[kid] = (time.time(), h["key"], items)
-    hidden = kid_hidden(kid)  # applies straight away, cache or not
-    return [m for m in items if m.get("grandparentTitle", m.get("title", "")).lower() not in hidden]
+    hidden = library.hidden(kid) | library.nope(kid)  # applies straight away, cache or not
+    return [m for m in items if m.get("grandparentTitle", m.get("title", "")).lower() not in hidden
+            and (m.get("type") != "movie" or library.films_on(kid))]
+
+
+def kid_favorites(kid, tok):
+    """Their starred episodes, without the ones a parent has hidden since."""
+    shows = {m["ratingKey"] for m in library.allowed(kid, animated(kid, tok))["show"]}
+    films = {m["ratingKey"] for m in library.allowed(kid, animated(kid, tok))["movie"]}
+    return [i for i in fav_items(kid, tok) if i.get("grandparentRatingKey") in shows or i["ratingKey"] in films]
 
 
 def next_cartoon(kid):
-    """On a holiday, something about the holiday. Otherwise the next show in turn with an unwatched
-    episode (resume a half-watched one first); when everything is watched, a random favorite."""
+    """"Surprise me": on a holiday, something about the holiday. Otherwise an unwatched episode of a
+    random show; when everything is watched, a random favorite."""
     tok = kid_server_token(kid)
     try:
         themed = holiday_cartoons(kid, tok)
@@ -661,27 +656,22 @@ def next_cartoon(kid):
         themed = []
     if themed:
         return holidays.pick(kid, themed), False
-    shows = [m for m in animated_shows(kid, tok) if m.get("viewedLeafCount", 0) < m.get("leafCount", 0)]
-    while shows:
-        keys = [m["ratingKey"] for m in shows]
-        last = LAST_SHOW.get(kid)
-        show = shows[(keys.index(last) + 1) % len(keys)] if last in keys else random.choice(shows)
-        LAST_SHOW[kid] = show["ratingKey"]
-        eps = plex(f"/library/metadata/{show['ratingKey']}/allLeaves", tok)["MediaContainer"].get("Metadata", [])
-        ep = (next((e for e in eps if e.get("viewOffset") and not e.get("viewCount")), None)
-              or next((e for e in eps if not e.get("viewCount")), None))
-        if ep:
-            return ep, False
-        shows.remove(show)  # the cached counts were stale
-    favs = fav_items(kid, tok)
+    ep = library.surprise(kid, animated(kid, tok), tok)
+    if ep:
+        return ep, False
+    favs = kid_favorites(kid, tok)
     return (random.choice(favs), True) if favs else (None, False)
 
 
-def cartoon_payload(kid):
-    ep, fallback = next_cartoon(kid)
+def cartoon_payload(kid, rk="", after=""):
+    """What plays now: what they tapped (rk), the episode after the last one (after), or a surprise."""
+    tok, fallback = kid_server_token(kid), False
+    if rk or after:
+        ep = (library.chosen if rk else library.following)(kid, rk or after, animated(kid, tok), tok)
+    else:
+        ep, fallback = next_cartoon(kid)
     if not ep:
-        return {"ok": False, "reason": "empty"}
-    tok = kid_server_token(kid)
+        return {"ok": False, "reason": "gone" if rk else "end" if after else "empty"}
     session = os.urandom(8).hex()
     q = urllib.parse.urlencode({
         "path": f"/library/metadata/{ep['ratingKey']}", "mediaIndex": 0, "partIndex": 0, "protocol": "hls",
@@ -691,13 +681,29 @@ def cartoon_payload(kid):
         "session": session, "X-Plex-Session-Identifier": session, "X-Plex-Client-Identifier": f"kidclock-{kid}",
         "X-Plex-Product": "KidClock", "X-Plex-Platform": "Chrome"})
     favs = {i["ratingKey"] for i in fav_items(kid, tok)}
-    film = ep.get("type") == "movie"  # a holiday film: its own title goes where the show's would
+    film = ep.get("type") == "movie"  # its own title goes where the show's would
     return {"ok": True, "rk": ep["ratingKey"], "show": ep.get("title", "") if film else ep.get("grandparentTitle", ""),
             "title": "" if film else ep.get("title", ""),
             "season": ep.get("parentIndex"), "episode": ep.get("index"), "duration": ep.get("duration", 0),
             "offset": int(ep.get("viewOffset", 0)), "fav": ep["ratingKey"] in favs, "fallback": fallback,
             "session": session, "url": f"/api/cartoons/hls/{kid}/start.m3u8?{q}",
             "seconds_left": cartoon_status(kid)["seconds_left"]}
+
+
+def cartoon_shelf(kid, what, q, st):
+    """The screens behind 📺 (app/www/cartoons.js). Only asked for while cartoons are allowed."""
+    if what == "next":
+        return cartoon_payload(kid, q.get("rk", ""), q.get("after", ""))
+    tok = kid_server_token(kid)
+    if what == "library":
+        return {**st, **library.shelf(kid, animated(kid, tok))}
+    if what == "favorites":
+        return {"ok": True, "episodes": [
+            {"rk": i["ratingKey"], "show": i.get("grandparentTitle", ""), "title": i.get("title", ""),
+             "art": art_url(i.get("thumb"), 200), "minutes": round(i.get("duration", 0) / 60000)}
+            for i in kid_favorites(kid, tok)]}
+    show = next((m for m in library.allowed(kid, animated(kid, tok))["show"] if m["ratingKey"] == q.get("rk")), None)
+    return library.show_page(kid, show, q.get("season"), tok) if show else {"ok": False, "reason": "gone"}
 
 
 def cartoon_progress(kid, rk, ms, duration, state, played):
@@ -966,8 +972,10 @@ class Handler(SimpleHTTPRequestHandler):
         if not self.path.startswith(("/api/chores?", "/api/player/", "/api/photos", "/photos/", "/api/music/now", "/api/art", "/api/calibrate?", "/api/extras", "/api/config", "/api/bt/", "/api/cartoons/hls/", "/api/cartoons/progress", "/api/grocery", "/api/sync", "/api/stories/", "/version.txt", "/sw.js", "/api/clock")):
             super().log_message(fmt, *args)
 
+    keep = "no-cache"
+
     def end_headers(self):
-        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Cache-Control", self.keep)
         super().end_headers()
 
     def json(self, obj, code=200):
@@ -1060,6 +1068,12 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.json(bt(kid, "/hardware") if kid else {})
             except Exception:
                 return self.json({"error": "That clock isn't answering."}, 502)
+        if u.path == "/api/admin/cartoons":  # the parent's list of what may show up behind 📺
+            kid = safe_kid(q.get("kid", ""))
+            try:
+                return self.json({"ok": True, "items": library.admin_list(kid, animated(kid, kid_server_token(kid)))})
+            except Exception as e:
+                return self.json({"ok": False, "error": str(e)}, 502)
         if u.path == "/api/admin/photos":
             kid = safe_kid(q.get("kid", ""))
             return self.json([f"/photos/{kid}/{f}" for f in uploads_for(kid)] if kid else [])
@@ -1130,13 +1144,13 @@ class Handler(SimpleHTTPRequestHandler):
         if u.path == "/api/cartoons/status":
             kid = safe_kid(q.get("kid", ""))
             return self.json(cartoon_status(kid) if kid else {"ok": False, "reason": "off"})
-        if u.path == "/api/cartoons/next":
+        if u.path in ("/api/cartoons/next", "/api/cartoons/library", "/api/cartoons/show", "/api/cartoons/favorites"):
             kid = safe_kid(q.get("kid", ""))
             st = cartoon_status(kid) if kid else {"ok": False, "reason": "off"}
             if not st["ok"]:
                 return self.json(st)
             try:
-                return self.json(cartoon_payload(kid))
+                return self.json(cartoon_shelf(kid, u.path.rsplit("/", 1)[1], q, st))
             except Exception as e:
                 print("cartoons:", e, flush=True)
                 return self.json({"ok": False, "reason": "error", "error": str(e)})
@@ -1162,6 +1176,7 @@ class Handler(SimpleHTTPRequestHandler):
                 body = None
             if not body:
                 return self.json({"error": "no art"}, 404)
+            self.keep = "max-age=604800"  # Plex puts the picture's date in its path, so a new one is a new address
             self.send_response(200)
             self.send_header("Content-Type", "image/jpeg")
             self.send_header("Content-Length", str(len(body)))
@@ -1377,6 +1392,17 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.json({"error": "bad kid"}, 400)
             return self.json(cartoon_progress(kid, str(data.get("rk", "")), data.get("time", 0),
                                               data.get("duration", 0), data.get("state", "playing"), data.get("played", 0)))
+        if u.path == "/api/cartoons/nope":  # "Not for me", and taking it back
+            kid = safe_kid(data.get("kid", ""))
+            try:
+                found = library.allowed(kid, animated(kid, kid_server_token(kid)))
+                item = next((m for m in found["show"] + found["movie"] if m["ratingKey"] == str(data.get("rk", ""))), None)
+            except Exception as e:
+                return self.json({"ok": False, "error": str(e)}, 502)
+            if not item:
+                return self.json({"ok": False, "error": "not on the shelf"}, 404)
+            library.set_nope(kid, item["title"], bool(data.get("on")))
+            return self.json({"ok": True})
         if u.path == "/api/cartoons/favorite":
             kid = safe_kid(data.get("kid", ""))
             try:
@@ -1515,6 +1541,7 @@ if __name__ == "__main__":
     stories.load, stories.save, stories.LOCK, stories.version = load, save, LOCK, version
     stories.kids_here = lambda: {k: v.get("name", k) for k, v in load("config.json", {}).get("kids", {}).items()
                                  if not standalone.STANDALONE or k == standalone.first_kid()}
+    library.load, library.save, library.LOCK, library.plex, library.art_url = load, save, LOCK, plex, art_url
     music.first_kid, music.on_change = standalone.first_kid, plex_changed
     if standalone.STANDALONE:
         print("standalone: this clock is its own hub", flush=True)

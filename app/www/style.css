@@ -310,6 +310,30 @@ html.fx .bg-photo { filter: blur(22px) brightness(.62) saturate(1.2); }
   font-size: 46px; background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--kid) 45%, #000), #000); }
 .tv-msg[hidden] { display: none; }
 .tv-msg-e { font-size: 140px; animation: bob 2.4s ease-in-out infinite; }
+/* the cartoon library: posters you can tap */
+.tv-lib { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--bg); text-align: left; padding: 20px 28px 0; }
+.tv-lib[hidden] { display: none; }
+.tv-lib .picker-head { margin-bottom: 14px; }
+.tv-lib .picker-head span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tv-lib .picker-head .pill { font-style: normal; }
+.tl-tabs { display: flex; gap: 12px; margin-bottom: 16px; overflow-x: auto; scrollbar-width: none; flex: none; }
+.tl-tabs:empty { display: none; }
+.tl-tabs .chip { flex: none; min-width: 76px; }
+.tl-grid { flex: 1; min-height: 0; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 18px; align-content: start; padding-bottom: 28px; overscroll-behavior: contain; }
+.tl-grid .tile { display: flex; flex-direction: column; align-items: stretch; padding: 10px; font-size: 22px; position: relative; content-visibility: auto; contain-intrinsic-size: auto 330px; }
+.tl-grid .tile img, .tl-grid .tile .noart { aspect-ratio: 2 / 3; border-radius: 18px; }
+.tl-grid .tile .name { margin-top: 8px; }
+.tl-grid .st-prog { margin-top: 6px; }
+.tl-grid .surprise .noart { background: linear-gradient(160deg, var(--kid), color-mix(in srgb, var(--kid) 35%, #000)); font-size: 100px; }
+.tl-grid .ep { contain-intrinsic-size: auto 220px; }
+.tl-grid .ep img, .tl-grid .ep .noart { aspect-ratio: 16 / 9; font-size: 60px; }
+.tl-grid.eps { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
+.tl-grid .ep .tick { position: absolute; top: 18px; right: 18px; width: 40px; height: 40px; border-radius: 50%; background: var(--done); color: #06281a; display: grid; place-items: center; font-size: 24px; }
+.tl-grid h3 { grid-column: 1 / -1; margin: 6px 0 -4px; font-size: 26px; color: var(--muted); }
+.tl-grid .undo { opacity: .75; }
+.tl-tabs .play { background: var(--kid); color: #160f26; }
+.tl-tabs .no { margin-left: auto; }
+
 .music-btns button.bt-btn { margin-left: auto; background: color-mix(in srgb, var(--kid) 35%, transparent); }
 
 /* ---------- grocery wish list ---------- */
@@ -458,6 +482,19 @@ html[data-stage="teen"] .ring-emoji, html[data-stage="adult"] .ring-emoji { anim
 }
 
 @media (max-height: 520px) {  /* the 7" 800x480 display */
+  .tv-lib { padding: 12px 18px 0; }
+  .tv-lib .picker-head { font-size: 28px; margin-bottom: 8px; gap: 10px; }
+  .tv-lib .close { width: 50px; height: 50px; font-size: 22px; }
+  .tv-lib .chip { font-size: 18px; padding: 8px 14px; min-width: 54px; }
+  .tl-tabs { gap: 8px; margin-bottom: 10px; }
+  .tl-grid { grid-template-columns: repeat(auto-fill, minmax(125px, 1fr)); gap: 12px; }
+  .tl-grid.eps { grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); }
+  .tl-grid .tile { padding: 7px; font-size: 16px; border-radius: 18px; }
+  .tl-grid .surprise .noart { font-size: 64px; }
+  .tl-grid h3 { font-size: 19px; }
+  .tv-btns { gap: 14px; }
+  .tv-btns button { width: 130px; height: 110px; font-size: 18px; }
+  .tv-btns button b { font-size: 46px; }
   .ring-emoji, html[data-stage] .ring-emoji { font-size: 70px; }
   .ring-time { font-size: 110px; }
   .ring-label { font-size: 32px; }

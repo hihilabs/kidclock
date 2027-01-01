@@ -159,8 +159,12 @@ Playlists you share with a kid's Plex Home profile show up behind the 🎵 butto
 cartoons** signs in to Plex with a code, picks the kid's Plex profile, and puts Plexamp on the clock
 with one button.
 
-**Cartoons.** With Plex set up, the 📺 button plays shows tagged Animation that the kid's Plex profile
-can see. Turn it on per kid on the parent page, with allowed hours and minutes per day.
+**Cartoons.** With Plex set up, the 📺 button opens a shelf of posters: every show and movie tagged
+Animation that the kid's Plex profile can see. They tap a show and an episode, and the show carries on
+from there; 🎲 **Surprise me** picks for them, a different show each time. 👎 **Not for me** puts a show
+away (they can take it back). Turn it on per kid on the parent page, with allowed hours and minutes per
+day. The same 📺 tile lists everything they can pick from: untick what they shouldn't see, or search
+for a word ("galaxy") and hide everything it finds at once. Only the clock changes, nothing in Plex.
 
 **Holidays.** On the day itself the screen dresses up: snow, snowmen and Santa flying past on
 Christmas Day, bats and pumpkins on Halloween, with New Year's Day and Valentine's Day too. That day

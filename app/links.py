@@ -26,7 +26,7 @@ COOKIE = "kc_admin"
 # What a linked clock's page may do here. Not its PIN, Wi-Fi, remote help or notifications: those stay on
 # its own page. It may see the update status and ask for the newest release now ("Update all clocks"),
 # which is the same release this clock would fetch by itself.
-GETS = ("/api/admin", "/api/admin/status", "/api/grocery", "/api/admin/photos", "/api/admin/hardware", "/api/update")
+GETS = ("/api/admin", "/api/admin/status", "/api/grocery", "/api/admin/photos", "/api/admin/cartoons", "/api/admin/hardware", "/api/update")
 POSTS = ("/api/admin/alarms", "/api/admin/chores", "/api/admin/quotes", "/api/admin/settings", "/api/admin/note",
          "/api/admin/grocery", "/api/admin/photos/upload", "/api/admin/photos/delete", "/api/admin/calibrate",
          "/api/admin/calibration/reset", "/api/update/now", "/api/admin/stories/connect", "/api/admin/stories/disconnect")
@@ -291,7 +291,7 @@ def relay(h, method, path):
     rest = "/" + rest
     bare = rest.split("?")[0]
     row = next((x for x in links() if x["id"] == cid), None)
-    photo = re.fullmatch(r"/photos/[a-z0-9_-]+/[\w.-]+", bare)
+    photo = re.fullmatch(r"/photos/[a-z0-9_-]+/[\w.-]+|/api/art", bare)
     if not row or ".." in rest or not (bare in POSTS if method == "POST" else bare in GETS or photo):
         return h.json({"error": "not found"}, 404)
     if method == "POST" and int(h.headers.get("Content-Length") or 0) > 15 * 1024 * 1024:
@@ -302,7 +302,7 @@ def relay(h, method, path):
     req = urllib.request.Request(row["url"] + rest, data=body, method=method, headers={
         "Content-Type": "application/json", "User-Agent": "kidclock/1", "Cookie": f"{COOKIE}={row['out']}"})
     try:
-        with urllib.request.urlopen(req, timeout=20 if method == "POST" or photo else 3) as r:
+        with urllib.request.urlopen(req, timeout=20 if method == "POST" or photo or bare == "/api/admin/cartoons" else 3) as r:
             code, ctype, out = r.status, r.headers.get("Content-Type", "application/json"), r.read()
     except urllib.error.HTTPError as e:
         if e.code == 401:  # unlinked from the other side; a 401 here would look like our own PIN box

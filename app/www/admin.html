@@ -97,6 +97,14 @@ pre { background: var(--field); border: 1px solid var(--line); border-radius: 10
 #login { position: fixed; inset: 0; background: var(--bg); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 10; }
 #login form { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 20px; width: 100%; max-width: 340px; }
 #login h2 { margin: 0 0 8px; }
+.tv-items { display: grid; gap: 2px; max-height: 420px; overflow-y: auto; margin: 8px 0; }
+.tv-item { display: flex; align-items: center; gap: 12px; margin: 0; padding: 5px 0; }
+.tv-item[hidden] { display: none; }
+.tv-item img, .tv-item i { width: 40px; height: 60px; object-fit: cover; border-radius: 6px; background: var(--field); flex: none; }
+.tv-item small { display: block; color: var(--muted); font-weight: 400; }
+.tv-item:has(input:not(:checked)) img { filter: grayscale(1); opacity: .5; }
+.tv-all { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.tv-all button { margin: 0; padding: 8px 14px; }
 .st-books { display: grid; gap: 4px; max-height: 320px; overflow-y: auto; margin-bottom: 8px; }
 </style>
 </head>
@@ -484,10 +492,23 @@ async function load() {
           <div><label>Until</label><input type="time" name="tv_until" value="${esc(s.cartoons?.until || "19:30")}"></div>
           <div><label>Music max volume (%)</label><input type="number" name="max_volume" min="0" max="100" step="5" value="${esc(s.max_volume ?? 70)}"></div>
         </div>
-        <label>Never show these cartoons: one show title per line, as Plex spells it</label>
-        <textarea name="tv_hide" class="short" placeholder="Bob's Burgers">${esc((s.cartoons?.hide || []).join("\n"))}</textarea>`)}
+        <h3>What ${esc(k.name)} can pick from</h3>
+        <label class="check"><input type="checkbox" name="tv_films" ${s.cartoons?.films === false ? "" : "checked"}> 🎬 Animated movies too</label>
+        <div class="tv-pick" hidden>
+          <input class="tv-find" type="search" placeholder="Find a show or movie" aria-label="Find a show or movie">
+          <div class="tv-all"><button class="secondary" data-all="0">Hide these</button><button class="secondary" data-all="1">Show these</button><span class="muted"></span></div>
+          <div class="tv-items"></div>
+          <p class="muted">Untick anything ${esc(k.name)} shouldn't see, then Save. This changes the clock only, nothing in Plex.</p>
+        </div>
+        <div class="tv-byhand">
+          <label>Never show these cartoons: one title per line, as Plex spells it</label>
+          <textarea name="tv_hide" class="short" placeholder="Bob's Burgers">${esc((s.cartoons?.hide || []).join("\n"))}</textarea>
+        </div>`)}
       ${k.abs ? tile(kid, "stories", "📚", "Stories", storySub(k), storyBody(k, s)) : ""}
       </div>`;
+    const tvTile = el.querySelector(`[data-key="${CSS.escape(`${kid}/tv`)}"]`), pick = () => tvTile.open && !tvTile.dataset.got && (tvTile.dataset.got = "1", loadCartoons(base, kid, k.name, tvTile));
+    tvTile.addEventListener("toggle", pick);
+    pick();
     el.querySelectorAll(".tile").forEach((t) => t.addEventListener("toggle", () => (t.open ? opened.add(t.dataset.key) : opened.delete(t.dataset.key))));
     const cal = document.createElement("div");
     cal.innerHTML = `<button class="secondary">🎯 Calibrate ${esc(k.name)}'s screen</button><button class="secondary">Reset touch</button>`;
@@ -557,6 +578,7 @@ async function load() {
           minutes: Number($('[name="tv_min"]', el).value),
           from: $('[name="tv_from"]', el).value,
           until: $('[name="tv_until"]', el).value,
+          films: $('[name="tv_films"]', el).checked,
           hide: $('[name="tv_hide"]', el).value.split("\n").map(t => t.trim()).filter(Boolean),
         },
         ...(k.abs?.connected ? { stories: {
@@ -626,6 +648,43 @@ async function loadPhotos(base, kid, el) {
     });
     grid.appendChild(t);
   }
+}
+
+// The ticked list of shows and movies. It edits the box of hidden titles, which is what Save sends, so
+// a title Plex doesn't list today stays hidden. No list (Plex off, an older clock): type titles instead.
+async function loadCartoons(base, kid, name, el) {
+  const r = await fetch(`${base}/api/admin/cartoons?kid=${encodeURIComponent(kid)}`).then((r) => r.json()).catch(() => ({}));
+  if (!r.ok || !r.items.length) return;
+  const box = $('[name="tv_hide"]', el), items = $(".tv-items", el), rows = [];
+  const write = () => {
+    const known = new Set(r.items.map((x) => x.title.toLowerCase()));
+    const others = box.value.split("\n").map((t) => t.trim()).filter((t) => t && !known.has(t.toLowerCase()));
+    const off = rows.filter((x) => !x.box.checked);
+    box.value = [...others, ...off.map((x) => x.title)].join("\n");
+    const seen = rows.filter((x) => !x.row.hidden).length;
+    $(".tv-all .muted", el).textContent = `${seen} listed · ${off.length} hidden`;
+  };
+  for (const x of r.items) {
+    const row = document.createElement("label");
+    row.className = "check tv-item";
+    row.innerHTML = `<input type="checkbox" ${x.hidden ? "" : "checked"}>${x.art ? `<img loading="lazy" alt="" src="${esc(base + x.art)}">` : "<i></i>"}<span>${esc(x.title)}<small>${[x.film && "🎬 Movie", x.nope && `👎 ${esc(name)} put it away`].filter(Boolean).join(" · ")}</small></span>`;
+    rows.push({ ...x, row, box: $("input", row) });
+    row.addEventListener("change", write);
+    items.appendChild(row);
+  }
+  $(".tv-find", el).addEventListener("input", (e) => {
+    const words = e.target.value.toLowerCase().split(/\s+/).filter(Boolean);
+    for (const x of rows) x.row.hidden = !words.every((w) => x.find.includes(w));
+    write();
+  });
+  $(".tv-find", el).addEventListener("keydown", (e) => { if (e.key === "Enter") e.preventDefault(); });
+  el.querySelectorAll("[data-all]").forEach((b) => b.addEventListener("click", () => {
+    for (const x of rows) if (!x.row.hidden) x.box.checked = b.dataset.all === "1";
+    write();
+  }));
+  write();
+  $(".tv-pick", el).hidden = false;
+  $(".tv-byhand", el).hidden = true;
 }
 
 // Shrink to screen size in the browser before upload: phone photos become ~300 KB JPEGs.

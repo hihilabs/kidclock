@@ -315,11 +315,24 @@
   <div id="tv-ui" class="tv-ui" hidden>
     <div class="tv-top"><span id="tv-show"></span><span id="tv-ep"></span><span id="tv-left" class="pill"></span></div>
     <div class="tv-btns">
-      <button id="tv-skip"><b>⏭</b><span>Skip</span></button>
+      <button id="tv-pick"><b>🍿</b><span>Pick</span></button>
+      <button id="tv-skip"><b>⏭</b><span>Next</span></button>
       <button id="tv-fav"><b>☆</b><span>Favorite</span></button>
       <button id="tv-bt"><b>🎧</b><span>Headphones</span></button>
       <button id="tv-done"><b>✕</b><span>Done</span></button>
     </div>
+  </div>
+  <!-- the library: posters, and one show's episodes -->
+  <div id="tv-lib" class="tv-lib" hidden>
+    <div class="picker-head">
+      <button id="tl-back" class="chip" hidden>‹ Back</button>
+      <span id="tl-title"></span>
+      <em id="tl-left" class="pill"></em>
+      <button id="tl-no" class="chip" hidden>👎 Not for me</button>
+      <button id="tl-close" class="close" aria-label="Close">✕</button>
+    </div>
+    <div id="tl-tabs" class="tl-tabs"></div>
+    <div id="tl-grid" class="tiles tl-grid"></div>
   </div>
   <div id="tv-msg" class="tv-msg" hidden><div id="tv-msg-e" class="tv-msg-e">📺</div><div id="tv-msg-t"></div></div>
 </div>
